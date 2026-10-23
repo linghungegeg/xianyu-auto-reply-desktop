@@ -1,0 +1,155 @@
+diff --git a/backend-web/app/api/routes/activation.py b/backend-web/app/api/routes/activation.py
+index 01c44a4..0700536 100644
+--- a/backend-web/app/api/routes/activation.py
++++ b/backend-web/app/api/routes/activation.py
+@@ -71,6 +71,15 @@ SQL_CHECK_TRIAL_EXISTS = text("""
+     LIMIT 1
+ """)
+ 
++# 查询指定 IP 是否已领取过试用激活码（按 IP 限领，防止换机器码反复领取）。
++# 与设备码限制并用：设备码挡「同一台机器重复领」，IP 挡「同一网络换机器领」。
++# 只在 ip_address 有效时生效——早期数据或代理缺失时该列可能为空。
++SQL_CHECK_TRIAL_BY_IP = text("""
++    SELECT id FROM xy_activation_logs
++    WHERE ip_address = :ip_address AND code_type = 'generate'
++    LIMIT 1
++""")
++
+ # 插入激活码生成日志
+ SQL_INSERT_LOG = text("""
+     INSERT INTO xy_activation_logs (machine_id, code_type, generated_code, days, ip_address, created_at)
+@@ -416,13 +425,26 @@ def _build_history_expire_info(code_type: str, generated_code: str) -> tuple[str
+ 
+ 
+ def _get_client_ip(request: Request) -> str:
+-    """获取客户端真实IP地址"""
+-    forwarded = request.headers.get("X-Forwarded-For")
+-    if forwarded:
+-        return forwarded.split(",")[0].strip()
++    """获取客户端真实IP地址（用于限领校验，必须不可伪造）。
++
++    取值优先级刻意把 X-Real-IP 放在 X-Forwarded-For **之前**：
++    nginx 用 `proxy_set_header X-Real-IP $remote_addr` 强制覆盖该头，
++    客户端自带的同名头会被丢弃；而 X-Forwarded-For 用的是
++    `$proxy_add_x_forwarded_for`，它**保留**客户端传来的值再追加真实 IP，
++    取其中第一个等于信任客户端自报的地址。
++
++    实测（2026-09-30）：伪造 `X-Forwarded-For: 9.9.9.9` 时旧实现记录到
++    9.9.9.9，攻击者换头即可绕过任何基于 IP 的限制。
++    """
+     real_ip = request.headers.get("X-Real-IP")
+-    if real_ip:
++    if real_ip and real_ip.strip():
+         return real_ip.strip()
++    forwarded = request.headers.get("X-Forwarded-For")
++    if forwarded:
++        # 无可信代理覆盖时退化为取最后一段（代理追加的那个），而非第一段
++        parts = [seg.strip() for seg in forwarded.split(",") if seg.strip()]
++        if parts:
++            return parts[-1]
+     return request.client.host if request.client else "unknown"
+ 
+ 
+@@ -528,6 +550,21 @@ async def generate_trial_activation(
+         if exists_result.first():
+             return ApiResponse(success=False, message="该机器码已获取过试用激活码，每个机器码只能获取一次")
+ 
++        # 再按 IP 检查：同一网络换机器码也不能重复领取。
++        # 两条限制缺一不可——只限设备码时，攻击者改注册表/MachineGuid 就换一个码；
++        # 只限 IP 时，同一台机器换个网络又能领。
++        client_ip = _get_client_ip(request)
++        if client_ip and client_ip != "unknown":
++            ip_result = await db.execute(SQL_CHECK_TRIAL_BY_IP, {"ip_address": client_ip})
++            if ip_result.first():
++                logger.warning(
++                    f"试用激活码被 IP 限制拦截: ip={client_ip}, machine_id={req.machine_id[:8]}***"
++                )
++                return ApiResponse(
++                    success=False,
++                    message="当前网络已领取过试用激活码，每个网络只能领取一次",
++                )
++
+         expire_ts = _calc_expire_time(_TRIAL_DAYS)
+         code = _generate_activation_code(req.machine_id, expire_ts)
+         expire_str = _format_expire_time(expire_ts)
+diff --git a/backend-web/app/api/routes/auth.py b/backend-web/app/api/routes/auth.py
+index 8904b58..8d55383 100644
+--- a/backend-web/app/api/routes/auth.py
++++ b/backend-web/app/api/routes/auth.py
+@@ -1,4 +1,4 @@
+-"""
++﻿"""
+ 认证API路由
+ 
+ 功能：
+@@ -24,6 +24,36 @@ from app.services.user_service import UserService
+ 
+ router = APIRouter(tags=["auth"])
+ 
++# 允许注册的邮箱域名白名单。
++# 只放这三家：都需要实名手机号才能开通，能显著抬高批量注册成本；
++# 临时邮箱（10minutemail 等）与自建域名邮箱可无限注册，等于没有门槛。
++# qq.com 与 foxmail.com 同属腾讯、同一 QQ 号即可开通，一并放行。
++ALLOWED_EMAIL_DOMAINS = frozenset({
++    "qq.com",
++    "foxmail.com",
++    "gmail.com",
++})
++
++
++def _is_allowed_registration_email(email: str) -> bool:
++    """校验注册邮箱是否属于允许的域名。
++
++    要求本地部分非空、不含 @ 与空白——`@qq.com` / `a@@qq.com` 这类畸形输入
++    必须拒绝，否则白名单本身会成为绕过点。
++    """
++    value = str(email or "").strip().lower()
++    if "@" not in value:
++        return False
++    local, _, domain = value.rpartition("@")
++    local, domain = local.strip(), domain.strip()
++    if not local or not domain:
++        return False
++    if "@" in local or any(ch.isspace() for ch in local):
++        return False
++    if any(ch.isspace() for ch in domain):
++        return False
++    return domain in ALLOWED_EMAIL_DOMAINS
++
+ 
+ def _setting_enabled(settings: dict[str, str], key: str, default: bool = True) -> bool:
+     value = settings.get(key)
+@@ -248,6 +278,13 @@ async def register_user(
+     payload: UserCreate,
+     user_service: UserService = Depends(deps.get_user_service),
+ ) -> ApiResponse:
++    # 先校验邮箱域名白名单（放在验证码之前：域名不合格就没必要消耗验证码）
++    if not _is_allowed_registration_email(payload.email):
++        return ApiResponse(
++            success=False,
++            message="仅支持 QQ 邮箱、Foxmail 邮箱或 Gmail 邮箱注册",
++        )
++
+     # 验证邮箱验证码
+     if payload.email and payload.verification_code:
+         code_valid, code_msg = check_email_code(payload.email, payload.verification_code, "register")
+diff --git a/backend-web/app/api/routes/captcha.py b/backend-web/app/api/routes/captcha.py
+index 05cfbe2..323eb79 100644
+--- a/backend-web/app/api/routes/captcha.py
++++ b/backend-web/app/api/routes/captcha.py
+@@ -395,6 +395,15 @@ async def send_email_verification_code(
+         
+         # 根据类型检查邮箱
+         if request.type == "register":
++            # 注册类型先校验域名白名单，避免为非白名单邮箱白白发信
++            # （发信有成本，且 resend 配额被刷会拖垮正常用户注册）。
++            from app.api.routes.auth import _is_allowed_registration_email
++
++            if not _is_allowed_registration_email(request.email):
++                return ApiResponse(
++                    success=False,
++                    message="仅支持 QQ 邮箱、Foxmail 邮箱或 Gmail 邮箱注册",
++                )
+             existing_user = await user_service.get_by_email(request.email)
+             if existing_user:
+                 return ApiResponse(

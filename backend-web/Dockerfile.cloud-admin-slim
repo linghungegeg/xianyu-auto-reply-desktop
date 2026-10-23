@@ -1,0 +1,35 @@
+# Backend-Web cloud Admin slim image.
+# Excludes browser runtimes; Xianyu browser automation stays in the local client.
+
+FROM python:3.11-slim
+
+RUN sed -i 's|deb.debian.org|mirrors.aliyun.com|g' /etc/apt/sources.list.d/debian.sources 2>/dev/null || \
+    sed -i 's|deb.debian.org|mirrors.aliyun.com|g' /etc/apt/sources.list 2>/dev/null || true
+RUN pip config set global.index-url https://mirrors.aliyun.com/pypi/simple/
+
+WORKDIR /app
+
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates \
+    && update-ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY common /app/common
+COPY backend-web /app/backend-web
+COPY launcher /app/launcher
+
+RUN python -c "import tomllib; deps = tomllib.load(open('/app/backend-web/pyproject.toml','rb')).get('project',{}).get('dependencies',[]); deps = [d for d in deps if not d.lower().startswith(('playwright', 'patchright'))]; open('/tmp/requirements.txt','w').write('\n'.join(deps))" \
+    && pip install --no-cache-dir -r /tmp/requirements.txt
+
+RUN mkdir -p /app/backend-web/logs /app/static/uploads /app/backups
+
+EXPOSE 8089
+
+ENV PYTHONUNBUFFERED=1
+ENV PYTHONPATH=/app:/app/backend-web
+ENV TZ=Asia/Shanghai
+ENV LOCAL_CLIENT_MODE=false
+ENV DATABASE_BACKEND=mysql
+ENV AUTO_START_CRAWL_JOBS=false
+ENV BROWSER_HEADLESS=true
+
+CMD ["python", "backend-web/cloud_admin_main.py"]

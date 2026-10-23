@@ -1,0 +1,178 @@
+--- a/backend-web/app/api/routes/official_recommendations.py	2026-09-30 09:26:39.055878600 +0800
++++ b/official_recommendations.py	2026-09-30 09:14:48.633040100 +0800
+@@ -17,29 +17,44 @@
+ from __future__ import annotations
+ 
+ import logging
+-from datetime import datetime, timezone
++from datetime import datetime, timedelta, timezone
+ from typing import Any, Optional
+ 
+-from fastapi import APIRouter, Depends, Query
++from fastapi import APIRouter, Depends, Query, Request
++from jose import JWTError
+ from pydantic import BaseModel, Field
+-from sqlalchemy import delete, desc, func, select
++from sqlalchemy import delete, desc, func, select, text
+ from sqlalchemy.ext.asyncio import AsyncSession
+ 
+ from app.api.deps import get_current_active_user, get_current_admin_user, get_db_session
++from app.core.security import decode_token
+ from common.models.official_recommendation import (
+     OfficialRecommendation,
+     OfficialRecommendationContact,
+     OfficialRecommendationItem,
+     OfficialRecommendationSource,
+ )
+-from common.models.user import User
++from common.models.user import User, UserStatus
++from common.schemas.auth import TokenPayload
+ from common.schemas.common import ApiResponse
+-from common.utils.time_utils import safe_isoformat
++from common.utils.time_utils import get_beijing_now_naive, safe_isoformat
+ 
+ logger = logging.getLogger(__name__)
+ 
+ router = APIRouter(tags=["official-recommendations"])
+ 
++# 卡密的到期时间在库里是北京时间 naive 值，比较时用同一时区（勿用 UTC）。
++_BJ_TZ = timezone(timedelta(hours=8))
++
++
++def _mask_secret(value: str) -> str:
++    """日志里只留卡密首尾各 4 位，避免明文卡密进日志。"""
++    text_value = str(value or "").strip()
++    if len(text_value) <= 8:
++        return "***"
++    return f"{text_value[:4]}***{text_value[-4:]}"
++
++
+ # 注意：推荐位的单条操作用 /positions/{id} 前缀，而不是裸 /{id}。
+ # 裸 /{id} 会与 /sources、/items、/contacts 这些固定前缀冲突——
+ # FastAPI 按声明顺序匹配，`PUT /contacts` 会被 `PUT /{recommendation_id}` 吃掉，
+@@ -113,6 +128,11 @@
+ 
+ class ReportRequest(BaseModel):
+     items: list[ReportItem] = Field(default_factory=list)
++    # 打包客户端在「发布成功后的后台流程」里拿不到前端登录令牌（localStorage
++    # 只在渲染进程，且那时请求上下文已结束），改用本机卡密+机器码鉴权——
++    # 与 /activation/client/* 同一套凭证，无需新增密钥。
++    card_code: Optional[str] = Field(default=None, max_length=64)
++    machine_id: Optional[str] = Field(default=None, max_length=64)
+ 
+ 
+ # ==================== 序列化 ====================
+@@ -619,14 +639,90 @@
+ 
+ # ==================== 客户端上报 ====================
+ 
++async def _resolve_report_reporter(
++    payload: ReportRequest,
++    authorization: str | None,
++    session: AsyncSession,
++) -> User | None:
++    """解析上报者身份：登录令牌优先，其次本机卡密+机器码。
++
++    为什么两条路都要：后台/网页端用登录令牌；打包客户端在发布成功后的**后台流程**
++    里没有前端令牌（localStorage 在渲染进程，请求上下文已结束），只有本机
++    `license.dat` 里的卡密+机器码。后者与 `/activation/client/status` 同一套校验，
++    校验通过即认定为本机有效授权用户，用卡密绑定的 user_id 作为上报者。
++    """
++    token = ""
++    if authorization and authorization.lower().startswith("bearer "):
++        token = authorization.split(" ", 1)[1].strip()
++    if token:
++        try:
++            payload_data = TokenPayload(**decode_token(token))
++        except (JWTError, ValueError):
++            payload_data = None
++        if payload_data and payload_data.sub is not None:
++            try:
++                user = await session.get(User, int(payload_data.sub))
++            except (TypeError, ValueError):
++                user = None
++            if user and user.status == UserStatus.ACTIVE:
++                return user
++
++    card_code = str(payload.card_code or "").strip().upper()
++    machine_id = str(payload.machine_id or "").strip().upper()
++    if not card_code or not machine_id:
++        return None
++
++    # 卡密到期时间在库里是**北京时间 naive 值**（与 /activation/client/status 一致），
++    # 必须用同一个「北京时间的 naive now」比较；用 UTC 会让过期卡密多活 8 小时。
++    now = get_beijing_now_naive()
++    row = (
++        await session.execute(
++            text(
++                "SELECT user_id, bind_machine_id, status, expire_at FROM xy_activation_logs "
++                "WHERE generated_code = :code AND code_type LIKE 'card_%' LIMIT 1"
++            ),
++            {"code": card_code},
++        )
++    ).first()
++    if row is None:
++        logger.warning("官方推荐上报：卡密无效 card=%s", _mask_secret(card_code))
++        return None
++    card = row._mapping
++    if str(card["status"] or "") != "redeemed":
++        logger.warning("官方推荐上报：卡密未兑换 card=%s", _mask_secret(card_code))
++        return None
++    expire_at = card["expire_at"]
++    if expire_at is not None:
++        if expire_at.tzinfo is not None:
++            expire_at = expire_at.astimezone(_BJ_TZ).replace(tzinfo=None)
++        if expire_at <= now:
++            logger.warning("官方推荐上报：卡密已到期 card=%s", _mask_secret(card_code))
++            return None
++    if str(card["bind_machine_id"] or "").strip().upper() != machine_id:
++        logger.warning("官方推荐上报：机器码不匹配 card=%s", _mask_secret(card_code))
++        return None
++
++    bound_user_id = card["user_id"]
++    if bound_user_id is None:
++        # 卡密已兑换但还没关联云端账号（用户未登录过），此时无法归属上报者。
++        logger.info("官方推荐上报：卡密尚未关联用户 card=%s", _mask_secret(card_code))
++        return None
++    user = await session.get(User, int(bound_user_id))
++    if not user or user.status != UserStatus.ACTIVE:
++        return None
++    return user
++
++
+ @router.post("/report", response_model=ApiResponse)
+ async def report_items(
+     payload: ReportRequest,
+-    current_user: User = Depends(get_current_active_user),
++    request: Request,
+     session: AsyncSession = Depends(get_db_session),
+ ) -> ApiResponse:
+     """客户端上报商品数据（发布成功 / 商品同步后调用）。
+ 
++    鉴权：登录令牌（Bearer）或本机卡密+机器码，二者取一即可。
++
+     处理规则：
+     - 命中「来源账号」的商品 -> 自动 approved（指定账号免审核）
+     - 其余 -> 保持/置为 pending（指定商品需审核）
+@@ -637,6 +733,12 @@
+     if not payload.items:
+         return ApiResponse(success=False, message="没有要上报的商品")
+ 
++    reporter = await _resolve_report_reporter(
++        payload, request.headers.get("Authorization"), session
++    )
++    if reporter is None:
++        return ApiResponse(success=False, message="上报凭证无效，请重新激活或登录")
++
+     sources = (
+         await session.execute(
+             select(OfficialRecommendationSource).where(
+@@ -715,7 +817,7 @@
+     await session.commit()
+     logger.info(
+         "官方推荐上报: user_id=%s, 收到=%s, 新建=%s, 更新=%s",
+-        current_user.id, len(payload.items), created, updated,
++        reporter.id, len(payload.items), created, updated,
+     )
+     return ApiResponse(
+         success=True,

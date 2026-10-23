@@ -1,0 +1,678 @@
+"""
+AI回复引擎模块
+
+负责AI对话生成、意图识别、议价处理
+支持OpenAI兼容API、DashScope、Gemini等多种AI服务
+
+功能：
+1. 意图检测（基于关键词的本地检测）
+2. AI回复生成（支持OpenAI/DashScope/Gemini）
+3. 对话上下文管理
+4. 议价次数控制
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import time
+from datetime import datetime, timezone, timedelta
+from typing import Any, Dict, Optional
+
+from loguru import logger
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from common.db.session import async_session_maker
+from common.models.xy_account import XYAccount
+from common.models.ai_chat_message import AIChatMessage
+from common.services.ai_task_service import AITaskService
+from app.services.xianyu.resource_manager import pause_manager
+from common.services.ai_provider_service import (
+    _normalize_message_content,
+    call_ai_text,
+    get_ai_settings_missing_fields,
+    get_ai_provider_name,
+    normalize_ai_provider_type,
+)
+from common.services.user_ai_config_service import (
+    AI_SETTINGS_DEFAULT,
+    FALLBACK_FIELD_KEYS,
+    UserAIConfigService,
+    build_fallback_settings,
+    normalize_ai_settings_payload,
+)
+
+
+class AIReplyEngine:
+    """AI回复引擎
+    
+    负责：
+    - 意图检测（本地关键词）
+    - AI回复生成（支持OpenAI/DashScope/Gemini）
+    - 对话上下文管理
+    - 议价次数控制
+    """
+    
+    _instance: Optional["AIReplyEngine"] = None
+    
+    def __init__(self):
+        """初始化AI回复引擎"""
+        self._init_default_prompts()
+        self._chat_locks: Dict[str, asyncio.Lock] = {}
+        self._chat_locks_usage_time: Dict[str, float] = {}  # 锁使用时间记录
+        self._chat_locks_lock = asyncio.Lock()
+        self._chat_locks_max_size = 10000  # 最大锁数量
+        self._chat_locks_expire_time = 7200  # 锁过期时间（2小时）
+        logger.info("AI回复引擎初始化完成")
+    
+    @classmethod
+    def get_instance(cls) -> "AIReplyEngine":
+        """获取单例实例"""
+        if cls._instance is None:
+            cls._instance = AIReplyEngine()
+        return cls._instance
+    
+    def _init_default_prompts(self):
+        """初始化默认提示词（唯一默认值来自 common.services.ai_reply_prompts）"""
+        from common.services.ai_reply_prompts import DEFAULT_AI_REPLY_PROMPTS
+
+        self.default_prompts = dict(DEFAULT_AI_REPLY_PROMPTS)
+    
+    def _normalize_text(self, value: Any) -> str:
+        return _normalize_message_content(value, loose=True)
+
+    def _shorten_text(self, value: Any, limit: int = 800) -> str:
+        text = self._normalize_text(value)
+        if len(text) <= limit:
+            return text
+        return f"{text[:limit]}..."
+
+    def _extract_readable_item_desc(self, value: Any) -> str:
+        text = self._normalize_text(value)
+        if not text:
+            return "暂无商品描述"
+
+        parsed: Any = None
+        if isinstance(value, dict):
+            parsed = value
+        elif text.startswith("{") or text.startswith("["):
+            try:
+                parsed = json.loads(text)
+            except Exception:
+                parsed = None
+
+        if isinstance(parsed, dict):
+            for key in ("description", "desc", "item_description", "itemDesc", "content"):
+                desc = self._normalize_text(parsed.get(key))
+                if desc and not desc.startswith("{") and not desc.startswith("["):
+                    return self._shorten_text(desc)
+
+            detail_params = parsed.get("detail_params")
+            if isinstance(detail_params, dict):
+                parts = [
+                    self._normalize_text(detail_params.get("title")),
+                    self._normalize_text(detail_params.get("postInfo")),
+                ]
+            else:
+                parts = [self._normalize_text(parsed.get("title"))]
+
+            readable = "，".join(part for part in parts if part)
+            return self._shorten_text(readable) if readable else "暂无商品描述"
+
+        if text.startswith("{") or text.startswith("["):
+            return "暂无商品描述"
+
+        return self._shorten_text(text)
+
+    async def _get_chat_lock(self, chat_id: str) -> asyncio.Lock:
+        """获取指定chat_id的锁"""
+        async with self._chat_locks_lock:
+            current_time = time.time()
+            
+            # 定期清理过期的锁（当锁数量超过阈值时）
+            if len(self._chat_locks) > self._chat_locks_max_size:
+                await self._cleanup_expired_chat_locks(current_time)
+            
+            if chat_id not in self._chat_locks:
+                self._chat_locks[chat_id] = asyncio.Lock()
+            
+            # 更新使用时间
+            self._chat_locks_usage_time[chat_id] = current_time
+            return self._chat_locks[chat_id]
+    
+    async def _cleanup_expired_chat_locks(self, current_time: float = None):
+        """清理过期的聊天锁（防止内存泄漏）"""
+        if current_time is None:
+            current_time = time.time()
+        
+        expired_keys = [
+            chat_id for chat_id, usage_time in self._chat_locks_usage_time.items()
+            if current_time - usage_time > self._chat_locks_expire_time
+        ]
+        
+        for chat_id in expired_keys:
+            # 只清理未被持有的锁
+            lock = self._chat_locks.get(chat_id)
+            if lock and not lock.locked():
+                self._chat_locks.pop(chat_id, None)
+                self._chat_locks_usage_time.pop(chat_id, None)
+        
+        if expired_keys:
+            logger.debug(f"AI回复引擎清理了 {len(expired_keys)} 个过期聊天锁")
+    
+    async def cleanup_chat_locks(self):
+        """公开的清理方法，可在外部定期调用"""
+        async with self._chat_locks_lock:
+            await self._cleanup_expired_chat_locks()
+    
+    def detect_intent(self, message: str, cookie_id: str) -> str:
+        """检测用户消息意图（基于关键词的本地检测）
+        
+        Args:
+            message: 用户消息
+            cookie_id: 账号ID
+            
+        Returns:
+            意图类型: price/tech/default
+        """
+        try:
+            msg_lower = message.lower()
+            
+            # 价格相关关键词
+            price_keywords = [
+                "便宜", "优惠", "刀", "降价", "价格", "多少钱",
+                "能少", "还能", "最低", "底价", "实诚价", "到100", "能到",
+                "包个邮"
+            ]
+            if any(kw in msg_lower for kw in price_keywords):
+                logger.debug(f"【{cookie_id}】本地意图检测: price ({message[:20]}...)")
+                return "price"
+            
+            # 技术相关关键词
+            tech_keywords = [
+                "怎么用", "参数", "坏了", "故障", "设置", "说明书",
+                "功能", "用法", "教程", "驱动"
+            ]
+            if any(kw in msg_lower for kw in tech_keywords):
+                logger.debug(f"【{cookie_id}】本地意图检测: tech ({message[:20]}...)")
+                return "tech"
+            
+            logger.debug(f"【{cookie_id}】本地意图检测: default ({message[:20]}...)")
+            return "default"
+            
+        except Exception as e:
+            logger.error(f"【{cookie_id}】本地意图检测失败: {e}")
+            return "default"
+    
+    async def _get_account(self, cookie_id: str, db_session: AsyncSession) -> Optional[XYAccount]:
+        """获取账号信息"""
+        stmt = select(XYAccount).where(XYAccount.account_id == cookie_id)
+        result = await db_session.execute(stmt)
+        return result.scalars().first()
+    
+    def _is_time_in_range(self, start_str: str, end_str: str) -> bool:
+        """判断当前北京时间是否在指定范围内"""
+        if not start_str or not end_str:
+            return True
+        try:
+            from datetime import datetime, timezone, timedelta, time
+            # 获取当前北京时间
+            tz_bj = timezone(timedelta(hours=8))
+            now_bj = datetime.now(tz_bj)
+            current_time = now_bj.time()
+
+            # 解析开始和结束时间
+            def parse_time_str(t_str: str) -> time:
+                parts = [int(p) for p in t_str.split(":")]
+                if len(parts) == 2:
+                    return time(parts[0], parts[1])
+                elif len(parts) >= 3:
+                    return time(parts[0], parts[1], parts[2])
+                raise ValueError(f"Invalid time format: {t_str}")
+
+            start_time = parse_time_str(start_str)
+            end_time = parse_time_str(end_str)
+
+            if start_time <= end_time:
+                return start_time <= current_time <= end_time
+            else:
+                # 跨天情况 (例如 22:00 到 06:00)
+                return current_time >= start_time or current_time <= end_time
+        except Exception as e:
+            logger.error(f"时间范围解析判断失败: {start_str} - {end_str}, error: {e}")
+            return True
+
+    async def is_ai_enabled(self, cookie_id: str, db_session: AsyncSession) -> bool:
+        """检查指定账号是否启用AI回复（同时检查API Key是否配置及时间范围）"""
+        try:
+            account = await self._get_account(cookie_id, db_session)
+            if not account:
+                return False
+            
+            # 从账号的 metadata_json 中获取AI设置
+            ai_settings = (account.metadata_json or {}).get("ai_reply_settings") or {}
+            
+            # 检查AI是否启用（兼容历史 enabled 字段）
+            settings = self._extract_ai_settings(ai_settings)
+            if not settings.get("ai_enabled"):
+                return False
+            
+            provider_settings = await UserAIConfigService(db_session).get_effective_settings(
+                int(account.owner_id),
+                settings,
+            )
+            missing_fields = get_ai_settings_missing_fields(provider_settings)
+            if missing_fields:
+                logger.warning(f"【{cookie_id}】AI已启用但配置未填写完整，跳过AI回复: {'、'.join(missing_fields)}")
+                return False
+            
+            # 检查启用时间范围
+            start_str = settings.get("ai_time_range_start", "")
+            end_str = settings.get("ai_time_range_end", "")
+            if not self._is_time_in_range(start_str, end_str):
+                logger.info(f"【{cookie_id}】当前时间不在AI启用时间段（{start_str} - {end_str}）内，跳过AI回复")
+                return False
+            
+            return True
+        except Exception as e:
+            logger.error(f"【{cookie_id}】检查AI启用状态失败: {e}")
+            return False
+    
+    async def get_ai_settings(self, cookie_id: str, db_session: AsyncSession) -> Dict[str, Any]:
+        """获取AI回复设置"""
+        try:
+            account = await self._get_account(cookie_id, db_session)
+            if not account:
+                return self._get_default_settings()
+            
+            # 从账号的 metadata_json 中获取AI设置
+            ai_settings = (account.metadata_json or {}).get("ai_reply_settings") or {}
+            
+            account_settings = self._extract_ai_settings(ai_settings)
+            return await UserAIConfigService(db_session).get_effective_settings(
+                int(account.owner_id),
+                account_settings,
+            )
+        except Exception as e:
+            logger.error(f"【{cookie_id}】获取AI设置失败: {e}")
+            return self._get_default_settings()
+    
+    def _get_default_settings(self) -> Dict[str, Any]:
+        """获取默认AI设置"""
+        defaults = dict(AI_SETTINGS_DEFAULT)
+        for key in FALLBACK_FIELD_KEYS:
+            defaults.pop(key, None)
+        return defaults
+
+    def _extract_ai_settings(self, ai_settings: Dict[str, Any]) -> Dict[str, Any]:
+        return normalize_ai_settings_payload(
+            ai_settings,
+            include_fallback_defaults=False,
+            clean_fallback_fields=False,
+            include_behavior_defaults=True,
+            coerce_behavior_fields=True,
+            max_coercion_zero=False,
+            normalize_endpoint=False,
+            # 账号级配置允许 base_url/api_key 留空（留空表示回落用户级主通道）。
+            # 不能在这里做 transport 校验：空地址会抛"必须使用HTTPS"异常，
+            # 导致 is_ai_enabled/get_ai_settings 提前失败，用户级主通道永远读不到。
+            # 最终合并后的地址由 call_ai_text 内部的 validate_ai_provider_transport 校验。
+            validate_transport=False,
+        )
+    
+    def _get_api_provider_name(self, settings: Dict) -> str:
+        """识别AI服务商名称（用于日志显示）"""
+        return get_ai_provider_name(
+            settings.get("provider_type"),
+            settings.get("base_url"),
+            settings.get("model_name"),
+        )
+
+    async def generate_reply(
+        self,
+        message: str,
+        item_info: Dict[str, Any],
+        chat_id: str,
+        cookie_id: str,
+        user_id: str,
+        item_id: str,
+        db_session: AsyncSession,
+        skip_wait: bool = False,
+    ) -> Optional[str]:
+        """生成AI回复
+        
+        Args:
+            message: 用户消息
+            item_info: 商品信息
+            chat_id: 聊天ID
+            cookie_id: 账号ID
+            user_id: 用户ID
+            item_id: 商品ID
+            db_session: 数据库会话
+            skip_wait: 是否跳过等待（默认False）
+            
+        Returns:
+            AI回复或None
+        """
+        try:
+            # 检查AI是否启用
+            if not await self.is_ai_enabled(cookie_id, db_session):
+                return None
+            
+            # 检测意图
+            intent = self.detect_intent(message, cookie_id)
+            logger.info(f"【{cookie_id}】检测到意图: {intent}")
+            
+            # 保存用户消息到数据库
+            now = datetime.now(timezone.utc)
+            user_message = AIChatMessage(
+                chat_id=chat_id,
+                cookie_id=cookie_id,
+                user_id=user_id,
+                item_id=item_id,
+                role="user",
+                content=message,
+                intent=intent,
+                created_at=now,
+            )
+            db_session.add(user_message)
+            await db_session.commit()
+            message_created_at = now
+            
+            # 等待收集后续消息（如果未跳过）
+            if not skip_wait:
+                logger.info(f"【{cookie_id}】消息已保存，等待3秒收集后续消息")
+                await asyncio.sleep(3)
+            
+            # 获取chat锁，确保同一对话串行处理
+            chat_lock = await self._get_chat_lock(chat_id)
+            
+            async with chat_lock:
+                # 获取最近消息，检查是否有更新的消息
+                query_seconds = 6 if skip_wait else 25
+                threshold = datetime.now(timezone.utc) - timedelta(seconds=query_seconds)
+                
+                stmt = (
+                    select(AIChatMessage.content, AIChatMessage.created_at)
+                    .where(
+                        AIChatMessage.chat_id == chat_id,
+                        AIChatMessage.cookie_id == cookie_id,
+                        AIChatMessage.role == "user",
+                        AIChatMessage.created_at >= threshold,
+                    )
+                    .order_by(AIChatMessage.created_at.asc())
+                )
+                result = await db_session.execute(stmt)
+                recent_messages = result.all()
+                
+                if recent_messages and len(recent_messages) > 0:
+                    latest_message = recent_messages[-1]
+                    logger.debug(f"【{cookie_id}】当前消息时间: {message_created_at}, 最新消息时间: {latest_message[1]}, 最新消息内容: {latest_message[0][:20]}")
+                    # 只有当最新消息的内容与当前消息不同时才跳过
+                    if message_created_at and latest_message[1] != message_created_at and latest_message[0] != message:
+                        logger.info(f"【{cookie_id}】检测到有更新的消息，跳过当前消息")
+                        return None
+                
+                # 获取AI设置
+                settings = await self.get_ai_settings(cookie_id, db_session)
+                if not settings.get("ai_enabled"):
+                    return None
+                
+                # 获取对话历史
+                context_stmt = (
+                    select(AIChatMessage.role, AIChatMessage.content)
+                    .where(
+                        AIChatMessage.chat_id == chat_id,
+                        AIChatMessage.cookie_id == cookie_id,
+                    )
+                    .order_by(AIChatMessage.created_at.desc())
+                    .limit(20)
+                )
+                context_result = await db_session.execute(context_stmt)
+                context_rows = context_result.all()
+                context = [{"role": row[0], "content": row[1]} for row in reversed(context_rows)]
+                
+                # 获取议价次数
+                from sqlalchemy import func
+                bargain_stmt = (
+                    select(func.count())
+                    .select_from(AIChatMessage)
+                    .where(
+                        AIChatMessage.chat_id == chat_id,
+                        AIChatMessage.cookie_id == cookie_id,
+                        AIChatMessage.intent == "price",
+                        AIChatMessage.role == "user",
+                    )
+                )
+                bargain_result = await db_session.execute(bargain_stmt)
+                bargain_count = bargain_result.scalar() or 0
+                
+                # 检查议价轮数限制
+                if intent == "price":
+                    max_bargain_rounds = settings.get("max_bargain_rounds", 3)
+                    if bargain_count >= max_bargain_rounds:
+                        logger.info(f"【{cookie_id}】议价次数已达上限 ({bargain_count}/{max_bargain_rounds})")
+                        refuse_reply = "抱歉，这个价格已经是最优惠的了，不能再便宜了哦！"
+                        
+                        # 保存拒绝回复
+                        refuse_message = AIChatMessage(
+                            chat_id=chat_id,
+                            cookie_id=cookie_id,
+                            user_id=user_id,
+                            item_id=item_id,
+                            role="assistant",
+                            content=refuse_reply,
+                            intent=intent,
+                            created_at=datetime.now(timezone.utc),
+                        )
+                        db_session.add(refuse_message)
+                        await db_session.commit()
+                        
+                        return refuse_reply
+                
+                # 构建提示词
+                custom_prompts = settings.get("custom_prompts", "")
+                if isinstance(custom_prompts, str) and custom_prompts:
+                    try:
+                        custom_prompts = json.loads(custom_prompts)
+                    except Exception:
+                        custom_prompts = {}
+                # JSON 解析结果也可能是 list/数字等非 dict（脏数据），必须再校验一次
+                if not isinstance(custom_prompts, dict):
+                    custom_prompts = {}
+                
+                # 空字符串/None 的意图提示词也要回退默认（避免拼接出空 system_prompt）
+                system_prompt = custom_prompts.get(intent) or self.default_prompts.get(intent, self.default_prompts["default"])
+                
+                # 构建商品信息
+                item_desc = f"商品标题: {self._shorten_text(item_info.get('title', '未知'), 120)}\n"
+                item_desc += f"商品价格: {item_info.get('price', '未知')}元\n"
+                item_desc += f"商品描述: {self._extract_readable_item_desc(item_info.get('desc'))}"
+                
+                # 添加商品AI提示词
+                ai_prompt = item_info.get('ai_prompt', '')
+                if ai_prompt:
+                    item_desc += f"\n商品特殊说明: {self._shorten_text(ai_prompt)}"
+                
+                logger.info(f"[AI回复] 商品信息构建完成: {item_desc}")
+                
+                # 构建对话历史
+                context_str = "\n".join([
+                    f"{msg['role']}: {msg['content']}" for msg in context[-10:]
+                ])
+                
+                # 构建用户消息
+                max_bargain_rounds = settings.get("max_bargain_rounds", 3)
+                max_discount_percent = settings.get("max_discount_percent", 10)
+                max_discount_amount = settings.get("max_discount_amount", 100)
+                
+                user_prompt = f"""商品信息：
+{item_desc}
+
+对话历史：
+{context_str}
+
+议价设置：
+- 当前议价次数：{bargain_count}
+- 最大议价轮数：{max_bargain_rounds}
+- 最大优惠百分比：{max_discount_percent}%
+- 最大优惠金额：{max_discount_amount}元
+
+用户消息：{message}
+
+请根据以上信息生成回复："""
+                
+                messages = [
+                    {
+                        "role": "system",
+                        "content": (
+                            f"{system_prompt}\n"
+                            "重要：只输出给买家的最终回复文本，不要输出思考过程、分析过程或解释，回复控制在40字以内。"
+                            "回复中禁止使用任何标点符号、表情符号和特殊符号，需要停顿或分隔的地方用空格代替。"
+                        ),
+                    },
+                    {"role": "user", "content": user_prompt},
+                ]
+                
+                # 调用AI生成回复
+                reply = None
+                
+                # 检查API Key是否配置（必须是非空字符串）
+                api_key = (settings.get("api_key") or "").strip()
+                if not api_key:
+                    logger.warning(f"【{cookie_id}】API Key未配置，跳过AI调用")
+                    return None
+                
+                # 识别AI服务商
+                provider_name = self._get_api_provider_name(settings)
+                logger.info(f"【{cookie_id}】AI设置: 服务商={provider_name}, model={settings.get('model_name')}, api_key长度={len(api_key)}")
+                
+                provider_type = normalize_ai_provider_type(
+                    settings.get("provider_type"),
+                    settings.get("base_url"),
+                    settings.get("model_name"),
+                )
+                logger.info(f"【{cookie_id}】使用{provider_name} API生成回复 (provider_type={provider_type})")
+
+                async def call_provider(provider_settings: Dict[str, Any]) -> str:
+                    provider = normalize_ai_provider_type(
+                        provider_settings.get("provider_type"),
+                        provider_settings.get("base_url"),
+                        provider_settings.get("model_name"),
+                    )
+                    return await call_ai_text(
+                        provider_settings,
+                        messages,
+                        max_tokens=8192 if provider == "openai_compatible" else 100,
+                        temperature=0.5 if provider == "openai_compatible" else 0.7,
+                    )
+
+                account = await self._get_account(cookie_id, db_session)
+                if not account:
+                    return None
+
+                fallback_settings = self._build_fallback_settings(settings)
+                fallback_provider_name = (
+                    self._get_api_provider_name(fallback_settings)
+                    if fallback_settings
+                    else None
+                )
+                task_service = AITaskService(db_session)
+                task = await task_service.create_task(
+                    owner_id=int(account.owner_id),
+                    task_type="reply",
+                    primary_provider=provider_name,
+                    fallback_provider=fallback_provider_name,
+                )
+                reply = await task_service.run_with_fallback(
+                    task_id=task.id,
+                    primary_provider=provider_name,
+                    primary_call=lambda: call_provider(settings),
+                    fallback_provider=fallback_provider_name,
+                    fallback_call=(
+                        (lambda: call_provider(fallback_settings))
+                        if fallback_settings
+                        else None
+                    ),
+                )
+                
+                if reply:
+                    # 二次检测：大模型返回后，若人工已介入暂停，则放弃本次回复
+                    if pause_manager.is_chat_paused(chat_id, cookie_id):
+                        logger.info(f"【{cookie_id}】AI回复生成成功，但检测到会话 {chat_id} 已被人工介入暂停，跳过保存和发送")
+                        return None
+
+                    # 保存AI回复（带重试机制，防止连接丢失）
+                    await self._save_ai_message_with_retry(
+                        cookie_id, chat_id, user_id, item_id, reply, intent
+                    )
+                    logger.info(f"【{cookie_id}】AI回复生成成功: {reply[:50]}...")
+                
+                return reply
+                
+        except Exception as e:
+            logger.error(f"【{cookie_id}】AI回复生成失败: {type(e).__name__}: {e}")
+            return None
+    
+    async def _save_ai_message_with_retry(
+        self,
+        cookie_id: str,
+        chat_id: str,
+        user_id: str,
+        item_id: str,
+        content: str,
+        intent: str,
+        max_retry: int = 3
+    ) -> bool:
+        """保存AI聊天消息（带重试机制）
+        
+        Args:
+            cookie_id: Cookie ID
+            chat_id: 会话ID
+            user_id: 用户ID
+            item_id: 商品ID
+            content: 消息内容
+            intent: 意图
+            max_retry: 最大重试次数
+        Returns:
+            是否保存成功
+        """
+        for attempt in range(max_retry):
+            try:
+                async with async_session_maker() as db_session:
+                    ai_message = AIChatMessage(
+                        chat_id=chat_id,
+                        cookie_id=cookie_id,
+                        user_id=user_id,
+                        item_id=item_id,
+                        role="assistant",
+                        content=content,
+                        intent=intent,
+                        created_at=datetime.now(timezone.utc),
+                    )
+                    db_session.add(ai_message)
+                    await db_session.commit()
+                    return True
+            except Exception as e:
+                if attempt < max_retry - 1:
+                    logger.warning(f"【{cookie_id}】保存AI消息失败，重试({attempt + 1}/{max_retry}): {type(e).__name__}")
+                    await asyncio.sleep(0.5)
+                else:
+                    logger.error(f"【{cookie_id}】保存AI消息最终失败: {type(e).__name__}: {e}")
+        return False
+
+    def _build_fallback_settings(self, settings: Dict[str, Any]) -> Dict[str, Any] | None:
+        """从现有账号 AI 设置中读取可选备用通道，不创建第二套配置存储。"""
+        return build_fallback_settings(settings, carry_over_settings=True)
+
+
+# 全局AI回复引擎实例
+_ai_reply_engine: Optional[AIReplyEngine] = None
+
+
+def get_ai_reply_engine() -> AIReplyEngine:
+    """获取全局AI回复引擎"""
+    global _ai_reply_engine
+    if _ai_reply_engine is None:
+        _ai_reply_engine = AIReplyEngine.get_instance()
+    return _ai_reply_engine

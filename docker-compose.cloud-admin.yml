@@ -1,0 +1,154 @@
+# Docker Compose configuration for the cloud Admin runtime.
+# Scope: frontend, cloud-admin backend, MySQL, and Redis only.
+
+services:
+  mysql:
+    image: ${MYSQL_IMAGE:-registry.cn-shanghai.aliyuncs.com/zhinian-software/xianyu-mysql:8.0}
+    container_name: xianyu-mysql
+    restart: unless-stopped
+    environment:
+      - MYSQL_ROOT_PASSWORD=${MYSQL_ROOT_PASSWORD:-xianyu@2026}
+      - MYSQL_DATABASE=${MYSQL_DATABASE:-xianyu_data}
+      - MYSQL_USER=${MYSQL_USER:-xianyu}
+      - MYSQL_PASSWORD=${MYSQL_PASSWORD:-xianyu@2026}
+      - TZ=Asia/Shanghai
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --max-connections=300
+      - --max-allowed-packet=256M
+      - --default-time-zone=+08:00
+    volumes:
+      - mysql_data:/var/lib/mysql
+    networks:
+      - xianyu-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:-xianyu@2026}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  redis:
+    image: ${REDIS_IMAGE:-registry.cn-shanghai.aliyuncs.com/zhinian-software/xianyu-redis:7-alpine}
+    container_name: xianyu-redis
+    restart: unless-stopped
+    command: >
+      redis-server
+      --requirepass ${REDIS_PASSWORD:-xianyu@2026}
+      --maxmemory 256mb
+      --maxmemory-policy allkeys-lru
+      --appendonly yes
+    environment:
+      - TZ=Asia/Shanghai
+    volumes:
+      - redis_data:/data
+    networks:
+      - xianyu-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-xianyu@2026}", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  backend-web:
+    image: ${CLOUD_ADMIN_BACKEND_IMAGE:-xianyu-cloud-admin-backend:latest}
+    build:
+      context: .
+      dockerfile: backend-web/Dockerfile.cloud-admin-slim
+    container_name: xianyu-backend-web
+    restart: unless-stopped
+    environment:
+      - ENVIRONMENT=production
+      - LOCAL_CLIENT_MODE=false
+      - DATABASE_BACKEND=mysql
+      - MYSQL_HOST=mysql
+      - MYSQL_PORT=3306
+      - MYSQL_USER=${MYSQL_USER:-xianyu}
+      - MYSQL_PASSWORD=${MYSQL_PASSWORD:-xianyu@2026}
+      - MYSQL_DATABASE=${MYSQL_DATABASE:-xianyu_data}
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-xianyu@2026}
+      - REDIS_DB=${REDIS_DB:-0}
+      - BACKEND_WEB_PORT=8089
+      - HOST=0.0.0.0
+      - JWT_ALGORITHM=HS256
+      - ACCESS_TOKEN_EXPIRE_MINUTES=${ACCESS_TOKEN_EXPIRE_MINUTES:-1440}
+      - REFRESH_TOKEN_EXPIRE_MINUTES=${REFRESH_TOKEN_EXPIRE_MINUTES:-10080}
+      - CORS_ORIGINS=${CORS_ORIGINS:-https://xy.1yxku.com}
+      - STATIC_DIR=/app/static
+      - BACKUP_DIR=/app/backups
+      - BACKEND_WEB_PUBLIC_URL=${BACKEND_WEB_PUBLIC_URL:-https://xy.1yxku.com}
+      - FRONTEND_PUBLIC_URL=${FRONTEND_PUBLIC_URL:-https://xy.1yxku.com}
+      - REMOTE_OFFICIAL_BASE_URL=${REMOTE_OFFICIAL_BASE_URL:-https://xy.1yxku.com}
+      - ENABLE_REMOTE_ADS=${ENABLE_REMOTE_ADS:-true}
+      - ENABLE_REMOTE_ANNOUNCEMENTS=${ENABLE_REMOTE_ANNOUNCEMENTS:-true}
+      - ENABLE_REMOTE_POPUP_ANNOUNCEMENTS=${ENABLE_REMOTE_POPUP_ANNOUNCEMENTS:-true}
+      - BROWSER_HEADLESS=true
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      - SQL_ECHO=${SQL_ECHO:-false}
+      - TOKEN_CACHE_TTL_MIN_HOURS=${TOKEN_CACHE_TTL_MIN_HOURS:-5}
+      - TOKEN_CACHE_TTL_MAX_HOURS=${TOKEN_CACHE_TTL_MAX_HOURS:-10}
+      - TZ=Asia/Shanghai
+    volumes:
+      - backend_web_logs:/app/backend-web/logs
+      - static_files:/app/static
+      - backup_files:/app/backups
+    ports:
+      - "127.0.0.1:${BACKEND_WEB_PORT:-19089}:8089"
+    networks:
+      - xianyu-network
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:8089/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+  frontend:
+    image: ${FRONTEND_IMAGE:-xianyu-frontend:latest}
+    build:
+      context: .
+      dockerfile: docker/frontend/Dockerfile
+      args:
+        VITE_APP_RUNTIME_MODE: cloud-admin
+    container_name: xianyu-frontend
+    restart: unless-stopped
+    environment:
+      - TZ=Asia/Shanghai
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-19000}:80"
+    networks:
+      - xianyu-network
+    depends_on:
+      backend-web:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1/health >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+networks:
+  xianyu-network:
+    driver: bridge
+
+volumes:
+  mysql_data:
+    driver: local
+  redis_data:
+    driver: local
+  backend_web_logs:
+    driver: local
+  static_files:
+    driver: local
+  backup_files:
+    driver: local
