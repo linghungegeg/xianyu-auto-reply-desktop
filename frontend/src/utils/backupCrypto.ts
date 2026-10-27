@@ -86,6 +86,21 @@ export async function decryptPayload(payload: string, keyB64: string): Promise<s
   return new TextDecoder().decode(plain)
 }
 
+/**
+ * 把「云端读回来的密钥」写进本机。
+ *
+ * 必须持久化：换设备恢复时若只用云端密钥解密而不保存，下一次同步会认为本机没有密钥，
+ * 于是 setupBackupKey() 生成一把全新密钥并上传覆盖 backup.snapshot.key —— 历史快照
+ * 从此永久无法解密（实际发生过的事故）。
+ */
+export function saveBackupKeyB64(keyB64: string): void {
+  try {
+    if (keyB64) localStorage.setItem(BACKUP_KEY_STORAGE, keyB64)
+  } catch {
+    // localStorage 不可用时仅本次会话有效，不影响恢复
+  }
+}
+
 export function clearBackupKey(): void {
   try {
     localStorage.removeItem(BACKUP_KEY_STORAGE)

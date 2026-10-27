@@ -1,0 +1,50 @@
+# 索引排除规则（codebase-memory 建索引前排除大文件/二进制/运行时产物）
+# 说明：本文件仅用于本地索引，不入版本库。
+
+# 版本库与打包产物
+.git/
+*.zip
+*.bundle
+
+# 依赖与构建产物
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+dist-*/
+build_output/
+release/
+backups/
+data/
+logs/
+.runtime/
+browser_data/
+__pycache__/
+*.pyc
+.venv/
+venv/
+offline_packages/
+
+# 图片/图标/音视频/字体等二进制资源
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.webp
+*.ico
+*.icns
+*.bmp
+*.svg
+*.mp3
+*.wav
+*.mp4
+*.ttf
+*.woff
+*.woff2
+*.eot
+*.pdf
+
+# 生成的锁文件与校验清单
+package-lock.json
+**/package-lock.json
+文件清单-SHA256.txt

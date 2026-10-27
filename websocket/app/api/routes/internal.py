@@ -2286,24 +2286,26 @@ async def refresh_token(account_id: str):
     
     # 触发 Token 刷新
     try:
-        if instance.token_manager:
-            # 使用 token_manager 触发刷新
-            await instance.token_manager.trigger_refresh()
-            logger.info(f"【内部API】Token刷新请求已提交: account_id={account_id}")
-            
+        # 刷新逻辑在 XianyuAsync.refresh_token()（内部委托 CookieTokenManager，含滑块处理）；
+        # 原来这里调用的 token_manager.trigger_refresh() 并不存在，接口必然 500。
+        token = await instance.refresh_token()
+        if token:
+            logger.info(f"【内部API】Token刷新成功: account_id={account_id}")
             return {
                 "success": True,
                 "code": 200,
-                "message": "Token刷新请求已提交",
-                "data": {
-                    "account_id": account_id
-                }
+                "message": "Token刷新成功",
+                "data": {"account_id": account_id, "has_token": True},
             }
-        else:
-            raise HTTPException(
-                status_code=500,
-                detail="Token管理器未初始化"
-            )
+        logger.warning(
+            f"【内部API】Token刷新未拿到令牌（可能需要滑块验证/登录态失效）: account_id={account_id}"
+        )
+        return {
+            "success": False,
+            "code": 200,
+            "message": "Token 未获取到：可能需要在账号窗口中完成滑块验证，或重新扫码登录",
+            "data": {"account_id": account_id},
+        }
     except Exception as e:
         logger.error(f"【内部API】Token刷新失败: {e}")
         raise HTTPException(

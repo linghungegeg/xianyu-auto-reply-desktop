@@ -450,3 +450,23 @@ def decrypt(data: str) -> str:
 
     except Exception as e:
         raise Exception(f"解密失败: {str(e)}")
+
+def cookie_owner_unb(cookie_str: str) -> str:
+    """从 Cookie 串里取闲鱼账号身份（unb）。"""
+    try:
+        return str(trans_cookies(cookie_str or "").get("unb") or "").strip()
+    except Exception:
+        return ""
+
+
+def cookie_identity_matches(cookie_str: str, account_id: str) -> bool:
+    """判断 Cookie 是否属于指定账号。
+
+    Cookie 里没有 unb（例如只拿到部分字段）时视为「无法判定」，返回 True，
+    避免把正常的增量更新挡掉；一旦有 unb 就必须与 account_id 完全一致。
+    """
+    owner = cookie_owner_unb(cookie_str)
+    if not owner:
+        return True
+    return owner == str(account_id or "").strip()
+

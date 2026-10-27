@@ -515,6 +515,40 @@ class XianyuAsync:
                 if self.cookies_str else ''
             )
 
+
+    async def _surface_account_window_for_verification(self) -> None:
+        """LWP 被拒时把账号窗口显示出来，让用户能完成滑块验证（60 秒去重）。"""
+        now = time.time()
+        if now - getattr(self, "_last_window_surface_at", 0.0) < 60:
+            return
+        self._last_window_surface_at = now
+        try:
+            from common.services.bridge_credentials import ensure_bridge_credentials
+
+            if not ensure_bridge_credentials():
+                return
+            base = (os.environ.get("ELECTRON_ACCOUNT_BRIDGE_URL") or "").rstrip("/")
+            token = os.environ.get("ELECTRON_ACCOUNT_BRIDGE_TOKEN") or ""
+            if not base:
+                return
+            payload = json.dumps({
+                "account_id": self.cookie_id,
+                "url": "https://seller.goofish.com/?site=COMMONPRO#/im",
+                "show": True,
+            }).encode("utf-8")
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10)) as client:
+                async with client.post(
+                    f"{base}/open",
+                    data=payload,
+                    headers={"X-Xianyu-Account-Bridge": token, "Content-Type": "application/json"},
+                ) as response:
+                    logger.warning(
+                        f"【{self.cookie_id}】会话被拒（可能需要滑块）：已请求显示账号窗口供人工验证 "
+                        f"HTTP {response.status}"
+                    )
+        except Exception as exc:  # noqa: BLE001
+            logger.debug(f"【{self.cookie_id}】显示账号窗口失败: {exc}")
+
     async def request_lwp(self, lwp: str, body, timeout: float = 20.0) -> dict:
         """通过当前主 IM 连接发送一个 LWP 请求并等待响应。"""
         ws = self.connection_manager.ws if self.connection_manager else None
@@ -525,7 +559,26 @@ class XianyuAsync:
         self._pending_mid_futures[mid] = future
         try:
             await ws.send(json.dumps({"lwp": lwp, "headers": {"mid": mid}, "body": body}))
-            return await asyncio.wait_for(future, timeout=timeout)
+            logger.debug(f"【{self.cookie_id}】[LWP] 已发送 lwp={lwp} mid={mid}")
+            try:
+                result = await asyncio.wait_for(future, timeout=timeout)
+            except asyncio.TimeoutError:
+                logger.warning(
+                    f"【{self.cookie_id}】[LWP] 超时未收到响应 lwp={lwp} mid={mid} "
+                    f"pending={len(self._pending_mid_futures)}"
+                )
+                raise
+            code_value = result.get("code") if isinstance(result, dict) else None
+            preview = json.dumps(result, ensure_ascii=False)[:300] if isinstance(result, dict) else str(result)[:300]
+            if isinstance(code_value, int) and code_value >= 400:
+                logger.warning(
+                    f"【{self.cookie_id}】[LWP] 服务端拒绝请求 lwp={lwp} code={code_value} "
+                    f"（会话未注册/已失效；多数情况是闲鱼要求滑块验证，请在弹出的账号窗口里完成）"
+                )
+                await self._surface_account_window_for_verification()
+            else:
+                logger.debug(f"【{self.cookie_id}】[LWP] 收到响应 mid={mid} payload={preview}")
+            return result
         finally:
             self._pending_mid_futures.pop(mid, None)
 
@@ -2066,6 +2119,13 @@ class XianyuAsync:
                 return
             headers = message_data.get("headers") or {}
             mid = headers.get("mid") if isinstance(headers, dict) else None
+            if mid:
+                logger.debug(
+                    f"【{self.cookie_id}】[LWP] 收到帧 mid={mid} "
+                    f"命中={'是' if mid in self._pending_mid_futures else '否'} "
+                    f"lwp={str(message_data.get('lwp') or '')[:60]} "
+                    f"payload={json.dumps(message_data, ensure_ascii=False)[:240]}"
+                )
             if not mid or mid not in self._pending_mid_futures:
                 return
             future = self._pending_mid_futures.pop(mid, None)

@@ -8,7 +8,7 @@
  */
 import { get, post } from '@/utils/request'
 import { getCloudUserSetting, getCloudUserSettingKeys, updateCloudUserSetting, deleteCloudUserSetting } from '@/api/settings'
-import { encryptPayload, decryptPayload, getStoredBackupKeyB64, setupBackupKey } from '@/utils/backupCrypto'
+import { encryptPayload, decryptPayload, getStoredBackupKeyB64, setupBackupKey, saveBackupKeyB64 } from '@/utils/backupCrypto'
 
 const META_KEY = 'backup.snapshot.meta'
 const PREVIEW_KEY = 'backup.snapshot.preview'
@@ -263,6 +263,8 @@ export async function restoreCloudBackup(): Promise<{ success: boolean; message:
       cipherText += shard
     }
     const plaintext = await decryptPayload(cipherText, keyB64)
+    // 解密成功说明这把密钥可用：立刻存本机，避免下次同步生成新密钥把历史快照锁死。
+    saveBackupKeyB64(keyB64)
     const checksum = await computeChecksum(plaintext)
     if (meta.checksum && checksum !== meta.checksum) {
       return { success: false, message: '备份数据校验失败（可能已损坏或密钥不匹配）' }

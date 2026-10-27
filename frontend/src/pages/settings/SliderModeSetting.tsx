@@ -2,7 +2,7 @@
  * 基础设置中的滑块滑动方式切换项。
  *
  * 功能：
- * 1. 展示浏览器自动滑动、真实鼠标滑动两种方式
+ * 1. 展示浏览器自动滑动、真实鼠标滑动、人工滑动三种方式
  * 2. 切换后立即持久化并反馈结果
  */
 import { useState } from 'react'
@@ -21,6 +21,7 @@ interface SliderModeSettingProps {
 const MODE_LABELS: Record<SliderMode, string> = {
   browser: '浏览器自动滑动',
   real_mouse: '真实鼠标滑动',
+  manual: '人工滑动',
 }
 
 export function SliderModeSetting({ value, onSaved }: SliderModeSettingProps) {
@@ -74,6 +75,7 @@ export function SliderModeSetting({ value, onSaved }: SliderModeSettingProps) {
         >
           <option value="browser">浏览器自动滑动</option>
           <option value="real_mouse">真实鼠标滑动</option>
+          <option value="manual">人工滑动（弹出窗口手动拖）</option>
         </select>
         {saving && (
           <Loader2 className="pointer-events-none absolute right-8 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-blue-500" />

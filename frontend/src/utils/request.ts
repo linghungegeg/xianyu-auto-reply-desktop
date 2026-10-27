@@ -126,8 +126,12 @@ request.interceptors.response.use(
     // 排除备份自身链路（/backup/ 导出导入、云端 settings 分片写入），防止递归触发。
     const method = (response.config.method || '').toUpperCase()
     const url = response.config.url || ''
+    // 云端接口（备份分片/云端设置）本身不是本地业务数据变更，必须排除：
+    // 否则每写一个分片又会触发一次同步，形成「同步→写分片→再同步」的死循环。
+    const isCloudWrite = isCloudApiRequest(response.config.baseURL)
     if (
       method !== 'GET' &&
+      !isCloudWrite &&
       !url.includes('/backup/') &&
       !url.includes('/settings/cloud')
     ) {

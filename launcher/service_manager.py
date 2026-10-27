@@ -192,6 +192,8 @@ class ServiceManager:
         self._log_handles: dict[str, object] = {}
         self._service_ports = dict(DEFAULT_SERVICE_PORTS)
         self._runtime_env: dict[str, str] = {}
+        # 每个服务自己的环境变量：只读包体（macOS .app）下不再写 .env，改由子进程环境注入
+        self._service_envs: dict[str, dict[str, str]] = {}
 
     def get_local_runtime_config(self) -> dict:
         """生成本地客户端服务运行配置。"""
@@ -252,7 +254,7 @@ class ServiceManager:
         return runtime
 
     def _build_common_env(self, runtime: dict) -> dict[str, str]:
-        return {
+        env = {
             "ENVIRONMENT": "local",
             "LOG_LEVEL": "INFO",
             "DATABASE_BACKEND": "sqlite",
@@ -267,6 +269,13 @@ class ServiceManager:
             "STATIC_DIR": "data",
             "BACKUP_DIR": str(runtime["backup_dir"]),
         }
+        # macOS 打包后的 .app 包体只读：上传图片和自动备份都要落到用户数据目录，
+        # 否则会往签名过的包体里写文件（破坏 codesign），且在转位运行（只读挂载）时直接失败。
+        if os.environ.get("LOCAL_LOG_DIR", "").strip():
+            data_dir = Path(runtime["local_client_data_dir"])
+            env["STATIC_DIR"] = str(data_dir / "static")
+            env["BACKUP_DIR"] = str(data_dir / "backups")
+        return env
 
     @staticmethod
     def _format_env(env: dict[str, str]) -> str:
@@ -418,6 +427,17 @@ class ServiceManager:
             "scheduler": self._format_env(scheduler_env),
         }
         
+        self._service_envs = {
+            "backend-web": dict(backend_env),
+            "websocket": dict(websocket_env),
+            "scheduler": dict(scheduler_env),
+        }
+
+        # macOS 打包（LOCAL_LOG_DIR 由 Electron 注入）时包体只读，.env 无法落盘，
+        # 也不能往签名过的包里写文件；这些键已全量注入子进程环境，行为等价。
+        if os.environ.get("LOCAL_LOG_DIR", "").strip():
+            return
+
         for service_name, env_content in env_map.items():
             env_path = self.project_root / service_name / ".env"
             env_path.write_text(env_content, encoding="utf-8")
@@ -449,6 +469,7 @@ class ServiceManager:
             # 设置环境变量，确保能找到common模块
             env = os.environ.copy()
             env.update(self._runtime_env)
+            env.update(self._service_envs.get(name, {}))
             env["PYTHONPATH"] = str(self.project_root)
             # 确保使用UTF-8编码
             env["PYTHONIOENCODING"] = "utf-8"
@@ -458,18 +479,23 @@ class ServiceManager:
                 env["PLAYWRIGHT_BROWSERS_PATH"] = str(browser_dir)
             
             # 创建日志目录
-            logs_dir = cwd / "logs"
+            # macOS 打包后 LOCAL_LOG_DIR 会指到 ~/Library/Logs/…：.app 内的包体是只读的
+            # （且往签名过的包体里写文件会破坏 codesign），日志必须落在包外。
+            log_dir_override = os.environ.get("LOCAL_LOG_DIR", "").strip()
+            logs_dir = Path(log_dir_override) if log_dir_override else cwd / "logs"
             logs_dir.mkdir(parents=True, exist_ok=True)
             
             # 创建本地客户端数据目录
             local_data_dir = Path(env.get("LOCAL_CLIENT_DATA_DIR", self.project_root / "data"))
-            for local_dir in (
+            local_dirs = [
                 local_data_dir,
                 local_data_dir / "uploads",
                 local_data_dir / "cache",
                 local_data_dir / "browser_profile",
-                self.project_root / "logs",
-            ):
+            ]
+            if not log_dir_override:
+                local_dirs.append(self.project_root / "logs")
+            for local_dir in local_dirs:
                 local_dir.mkdir(parents=True, exist_ok=True)
             
             python_exe = self._get_python_exe()

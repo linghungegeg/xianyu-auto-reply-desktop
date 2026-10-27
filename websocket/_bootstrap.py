@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import faulthandler
+import os
 import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -37,7 +38,7 @@ settings = get_settings()
 
 # 配置日志（控制台 + 文件 + 第三方库拦截）
 setup_logging(
-    log_file=Path(__file__).parent / "logs" / "websocket.log",
+    log_file=(Path(os.environ["LOCAL_LOG_DIR"]) if os.environ.get("LOCAL_LOG_DIR") else Path(__file__).parent / "logs") / "websocket.log",
     log_level=settings.log_level,
     third_party_loggers=["uvicorn", "uvicorn.error", "uvicorn.access", "fastapi", "websockets", "httpx", "httpcore"],
 )

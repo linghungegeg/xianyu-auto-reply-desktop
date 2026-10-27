@@ -233,7 +233,14 @@ class ElectronAccountContextClient:
                     params={"account_id": account_id, "show": "true" if show else "false"},
                     headers={"X-Xianyu-Account-Bridge": self._token},
                 ) as response:
-                    response.raise_for_status()
+                    if response.status_code >= 400:
+                        # 把 bridge 的错误正文带出来：只报 "400 Bad Request" 无法判断
+                        # 是「未登录」「正在初始化」还是调试器冲突。
+                        await response.aread()
+                        detail = response.text.strip()[:300] or "无正文"
+                        raise AccountBrowserContextError(
+                            f"账号浏览器 IM 事件流失败({response.status_code}): {detail}"
+                        )
                     async for line in response.aiter_lines():
                         if not line:
                             continue

@@ -307,11 +307,15 @@ class PlaywrightSliderService:
         # 内置浏览器：请主进程打开账号窗口（滑块要在可见窗口里拖动，
         # 真人轨迹重放与人工接管都依赖真实窗口，故 show=True）。
         logger.info(f"【{self.pure_user_id}】无账号页，正在打开账号窗口...")
-        page = self._bitbrowser_session.ensure_account_page(self.pure_user_id)
+        page = self._bitbrowser_session.ensure_account_page(self.pure_user_id, show=True)
         if page is None:
             logger.warning(f"【{self.pure_user_id}】未能取得账号页")
             return None
         logger.info(f"【{self.pure_user_id}】账号窗口已就绪")
+        logger.warning(
+            f"【{self.pure_user_id}】滑块验证窗口已显示：若自动滑动失败，"
+            "请直接在弹出的账号窗口里手动拖动滑块（30 秒内完成即可），程序会在下一轮带新令牌重试"
+        )
         return page
 
     def init_browser(self, add_stealth_script: bool = True) -> Optional[Page]:

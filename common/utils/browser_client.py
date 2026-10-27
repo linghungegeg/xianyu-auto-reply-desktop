@@ -156,7 +156,7 @@ class BuiltinBrowserSession:
             logger.warning(f"打开账号窗口异常: {exc}")
             return False
 
-    def ensure_account_page(self, account_id: str, url: str = "https://www.goofish.com/") -> Any:
+    def ensure_account_page(self, account_id: str, url: str = "https://www.goofish.com/", show: bool = False) -> Any:
         """取得可安全操作的账号页；没有就请主进程打开账号窗口再取。
 
         为什么需要它：内置浏览器只有一个实例，``context.pages`` 已排除客户端
@@ -179,7 +179,9 @@ class BuiltinBrowserSession:
             response.raise_for_status()
             state = response.json().get("data") or {}
             if not state.get("target_id"):
-                response = client.post(f"{base}/open", json={"account_id": account_id, "url": url, "show": False}, headers=headers)
+                # show=False 时窗口在后台创建：滑块等需要人工/真实鼠标介入的场景必须传 True，
+                # 否则窗口不可见、用户看不到验证码，自动滑动也拿不到真实窗口尺寸。
+                response = client.post(f"{base}/open", json={"account_id": account_id, "url": url, "show": show}, headers=headers)
                 response.raise_for_status()
                 state = response.json().get("data") or {}
         target_id = state.get("target_id")

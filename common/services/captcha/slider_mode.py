@@ -20,7 +20,10 @@ from common.models.system_setting import SystemSetting
 SLIDER_MODE_SETTING_KEY = "captcha.slider_mode"
 SLIDER_MODE_BROWSER = "browser"
 SLIDER_MODE_REAL_MOUSE = "real_mouse"
-SLIDER_MODES = {SLIDER_MODE_BROWSER, SLIDER_MODE_REAL_MOUSE}
+# 人工滑动：不自动滑，把账号窗口显示出来等用户拖，外层重试继续拿 token。
+# macOS 上没有 SendInput，real_mouse 不可用，人工是唯一稳定途径。
+SLIDER_MODE_MANUAL = "manual"
+SLIDER_MODES = {SLIDER_MODE_BROWSER, SLIDER_MODE_REAL_MOUSE, SLIDER_MODE_MANUAL}
 
 _mode_lock = RLock()
 _current_mode = SLIDER_MODE_BROWSER
@@ -45,6 +48,12 @@ def get_slider_mode() -> str:
     """返回当前进程缓存的滑块方式。"""
     with _mode_lock:
         return _current_mode
+
+
+def is_manual_slider_mode(mode: object | None = None) -> bool:
+    """指定方式或当前缓存是否为人工滑动。"""
+    selected_mode = get_slider_mode() if mode is None else normalize_slider_mode(mode)
+    return selected_mode == SLIDER_MODE_MANUAL
 
 
 def is_real_mouse_slider_mode(mode: object | None = None) -> bool:

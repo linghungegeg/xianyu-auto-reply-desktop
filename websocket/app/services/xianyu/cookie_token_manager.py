@@ -1044,6 +1044,29 @@ class CookieTokenManager:
 
     # ==================== Token刷新核心逻辑 ====================
 
+
+    async def _show_window_for_manual_slider(self) -> None:
+        """把账号浏览器窗口弹到前台，交给用户手动完成滑块。"""
+        try:
+            from common.utils.browser_client import connect_builtin_sync
+
+            browser = await asyncio.to_thread(connect_builtin_sync)
+            if browser is None:
+                logger.warning(
+                    f"【{self.cookie_id}】需要滑块验证，但内置浏览器不可用，无法弹出窗口；"
+                    "请确认客户端正在运行"
+                )
+                return
+            await asyncio.to_thread(
+                browser.ensure_account_page, self.cookie_id, "https://www.goofish.com/", True
+            )
+            logger.warning(
+                f"【{self.cookie_id}】检测到滑块验证：已弹出账号窗口，请手动拖动滑块完成验证，"
+                "完成后程序会自动重试获取 Token（本次不自动滑动）"
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(f"【{self.cookie_id}】弹出滑块窗口失败: {self._safe_str(exc)}")
+
     async def refresh_token(self, captcha_retry_count: int = 0, token_expiry_retry_count: int = 0):
         """刷新token
         
@@ -1272,6 +1295,15 @@ class CookieTokenManager:
                         f"【{self.cookie_id}】{get_token_api_mode_label(api_result.api_mode)}请求后仍需滑块验证，"
                         "本机滑块不处理已开启，本次不启动本机滑块，等待下次轮询"
                     )
+                    return None
+
+                # 人工滑动模式：不自动滑，把账号窗口弹出来让用户拖，
+                # 本次直接返回，由外层轮询重试（拖完后下一次 token 请求即可通过）。
+                from common.services.captcha.slider_mode import is_manual_slider_mode
+                if is_manual_slider_mode():
+                    self.current_token = None
+                    self.last_token_refresh_status = "waiting_manual_slider"
+                    await self._show_window_for_manual_slider()
                     return None
 
                 logger.warning(f"【{self.cookie_id}】检测到需要滑块验证，开始处理...")

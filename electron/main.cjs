@@ -207,6 +207,10 @@ async function applyAccountContextCookies({ accountId, cookies }) {
     throw new Error('账号 Cookie 内容不合法')
   }
   const partitionSession = session.fromPartition(`persist:${accountId}`)
+  // 排查串线：记录本批 cookie 携带的闲鱼身份（unb），与目标分区账号对照
+  const incomingUnb = (cookies.find((c) => c && c.name === 'unb') || {}).value || ''
+  appendElectronLog(`[account-context:cookie] account_id=${accountId} 注入unb=${incomingUnb} 条数=${cookies.length}` +
+    (incomingUnb && incomingUnb !== accountId ? ' ★身份与目标分区不一致' : ''))
   let applied = 0
   for (const cookie of cookies) {
     const name = String(cookie?.name || '').trim()
@@ -222,6 +226,9 @@ async function applyAccountContextCookies({ accountId, cookies }) {
         path: cookiePath,
         secure: true,
         httpOnly: ACCOUNT_CONTEXT_HTTP_ONLY_COOKIES.has(name),
+        // 必须给过期时间：不设的话 Chromium 按「会话 cookie」处理，只留在内存，
+        // 客户端一关（或异常退出）登录态就丢，下次打开账号窗口直接落登录页。
+        expirationDate: Math.floor(Date.now() / 1000) + 30 * 24 * 3600,
       })
       applied += 1
     } catch (error) {
@@ -475,6 +482,17 @@ async function openAccountContextImStream({ accountId, response, show = true }) 
     response.once('close', onResponseClose)
   } catch (error) {
     stopAccountContextImStream(accountId)
+    // 初始化失败常见原因就是闲鱼要求人机验证（滑块）。窗口默认是隐藏打开的，
+    // 用户看不到滑块也无从接管 —— 这里主动把窗口显示出来，让人工能完成验证。
+    try {
+      if (browserWindow && !browserWindow.isDestroyed()) {
+        browserWindow.show()
+        browserWindow.focus()
+        appendElectronLog(`[account-context:im] 初始化失败，已显示账号窗口供人工完成验证: ${error.message}`)
+      }
+    } catch {
+      // 窗口可能已被销毁，忽略
+    }
     throw error
   }
 }
@@ -1736,12 +1754,27 @@ function resolveAppIconPath() {
   return candidates.find(pathExists)
 }
 
+// 日志目录：macOS 用 ~/Library/Logs/<app>（系统惯例，且不往签名过的 .app 里写文件，
+// 写包内会破坏 codesign 校验）。其它平台维持原来的 包内/工程内 logs/。
+function resolveElectronLogDir() {
+  if (process.platform === 'darwin') {
+    try {
+      const dir = app.getPath('logs')
+      fs.mkdirSync(dir, { recursive: true })
+      return dir
+    } catch {
+      // 拿不到系统日志目录时回退到工程目录，不能因为日志挂掉主流程
+    }
+  }
+  const dir = path.join(projectRoot, 'logs')
+  fs.mkdirSync(dir, { recursive: true })
+  return dir
+}
+
 function appendElectronLog(message) {
   try {
-    const logDir = path.join(projectRoot, 'logs')
-    fs.mkdirSync(logDir, { recursive: true })
     fs.appendFileSync(
-      path.join(logDir, 'electron-main.log'),
+      path.join(resolveElectronLogDir(), 'electron-main.log'),
       `[${new Date().toISOString()}] ${message}\n`,
       'utf-8',
     )
@@ -1785,6 +1818,51 @@ function resolvePythonScript(...pathParts) {
   return pyPath
 }
 
+// macOS 专用：把数据目录放到 ~/Library/Application Support/<app>/data。
+// .app 内部是只读的绑定路径（且改包内文件会让签名失效），不能沿用 projectRoot/data。
+// 同时把监听地址收敛到 127.0.0.1：桌面端不需要对局域网暴露，也能避开 macOS 防火墙弹窗。
+function ensureMacLocalDataEnv() {
+  if (process.platform !== 'darwin') {
+    return {}
+  }
+  const dataDir = path.join(app.getPath('userData'), 'data')
+  fs.mkdirSync(dataDir, { recursive: true })
+  const staticDir = path.join(dataDir, 'static')
+  if (!fs.existsSync(staticDir)) {
+    const bundledStatic = path.join(projectRoot, 'backend-web', 'static')
+    if (fs.existsSync(bundledStatic)) {
+      fs.cpSync(bundledStatic, staticDir, { recursive: true })
+      appendElectronLog(`[mac-data] 已初始化静态资源目录: ${staticDir}`)
+    }
+  }
+  const sqlitePath = path.join(dataDir, 'app.sqlite')
+  if (!fs.existsSync(sqlitePath)) {
+    const templatePath = path.join(projectRoot, 'data', 'app.sqlite.template')
+    if (fs.existsSync(templatePath)) {
+      fs.copyFileSync(templatePath, sqlitePath)
+      appendElectronLog(`[mac-data] 已用模板初始化本地数据库: ${sqlitePath}`)
+    } else {
+      appendElectronLog(`[mac-data] 模板数据库缺失: ${templatePath}`)
+    }
+  }
+  return {
+    LOCAL_CLIENT_DATA_DIR: dataDir,
+    LOCAL_SQLITE_PATH: sqlitePath,
+    LOCAL_BROWSER_PROFILE_DIR: path.join(dataDir, 'browser_profile'),
+    // 包体只读：三个服务的日志与 stdout 统一落到 ~/Library/Logs/<app>。
+    LOCAL_LOG_DIR: resolveElectronLogDir(),
+    // 运行时不要再往包里写 __pycache__（会破坏 .app 的签名封印）。
+    PYTHONDONTWRITEBYTECODE: '1',
+    // 自动备份默认落到 <包内>/backups，同样要挪到用户目录。
+    BACKUP_DIR: path.join(dataDir, 'backups'),
+    // 上传目录与热更包目录同理；launcher 进程自己在导入期也会建这两个目录，
+    // 只靠子进程环境来不及，必须在这里就指到用户目录。
+    STATIC_DIR: path.join(dataDir, 'static'),
+    HOTFIX_RELEASE_DIR: path.join(dataDir, 'hotfix_releases'),
+    HOST: '127.0.0.1',
+  }
+}
+
 function startLocalRuntime() {
   if (runtimeProcess) {
     return
@@ -1795,6 +1873,7 @@ function startLocalRuntime() {
     cwd: projectRoot,
     env: {
       ...process.env,
+      ...ensureMacLocalDataEnv(),
       LOCAL_CLIENT_MODE: 'true',
       DATABASE_BACKEND: 'sqlite',
       FRONTEND_PORT: String(frontendPort),
@@ -1859,6 +1938,9 @@ function runActivationAction(action, payload = {}) {
       cwd: projectRoot,
       env: {
         ...process.env,
+        // 激活/续期会把 license.dat 写到 LOCAL_CLIENT_DATA_DIR：不注入的话在 macOS 上
+        // 会退回 <包内>/data（写进只读包体且后端读不到 → 所有业务接口 403）。
+        ...ensureMacLocalDataEnv(),
         LOCAL_CLIENT_MODE: 'true',
         PYTHONPATH: projectRoot,
       },
@@ -1968,9 +2050,13 @@ function isAllowedLocalUrl(rawUrl) {
 }
 
 function resolveTrayIconPath() {
+  // macOS 的 nativeImage 不支持 .ico，必须优先命中 PNG，否则托盘是空图标。
+  // （app-logo-256.png 是历史候选，仓库里实际只有 app-logo.png / app-icon.ico。）
   const candidates = [
     path.join(projectRoot, 'launcher', 'assets', 'app-logo-256.png'),
     path.join(projectRoot, 'frontend', 'public', 'static', 'app-logo-256.png'),
+    path.join(projectRoot, 'launcher', 'assets', 'app-logo.png'),
+    path.join(projectRoot, 'frontend', 'public', 'static', 'app-logo.png'),
     path.join(projectRoot, 'launcher', 'assets', 'app-icon.ico'),
   ]
   return candidates.find(pathExists)
@@ -2004,8 +2090,15 @@ function createTray() {
     if (iconPath) {
       const image = nativeImage.createFromPath(iconPath)
       if (!image.isEmpty()) {
-        // Windows 托盘用 16x16 小图标，256px 原图直接渲染会模糊/过大
-        trayIcon = process.platform === 'win32' ? image.resize({ width: 16, height: 16 }) : image
+        // Windows 托盘用 16x16 小图标，256px 原图直接渲染会模糊/过大；
+        // macOS 菜单栏固定高度，18x18 才能在状态栏里显示正常。
+        if (process.platform === 'win32') {
+          trayIcon = image.resize({ width: 16, height: 16 })
+        } else if (process.platform === 'darwin') {
+          trayIcon = image.resize({ width: 18, height: 18 })
+        } else {
+          trayIcon = image
+        }
       }
     }
     tray = new Tray(trayIcon)
@@ -2083,15 +2176,26 @@ async function createWindow() {
     handleWindowClose()
   })
 
-  await mainWindow.loadURL(frontendUrl)
+  // 监听器必须在 loadURL 之前注册：macOS 上 ready-to-show 常在此前已触发，
+  // 之后再注册会永远等不到，窗口一直保持 show:false 的隐藏状态。
   mainWindow.once('ready-to-show', () => {
     mainWindow.show()
   })
+  await mainWindow.loadURL(frontendUrl)
+  if (!mainWindow.isVisible()) {
+    mainWindow.show()
+  }
 }
 
 if (gotSingleInstanceLock) {
   app.on('second-instance', () => {
     // 窗口可能已最小化到托盘（hide），isMinimized 判断不到，统一走 showMainWindow 唤回
+    showMainWindow()
+  })
+
+  // macOS：关窗只是 hide，点 Dock 图标必须能唤回（Windows 走托盘/second-instance）。
+  app.on('activate', () => {
+    appendElectronLog('[mac:activate] 通过 Dock 唤回主窗口')
     showMainWindow()
   })
 

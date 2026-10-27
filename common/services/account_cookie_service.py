@@ -17,7 +17,7 @@ from sqlalchemy import select, text
 from common.db.session import async_session_maker
 from common.models.xy_account import XYAccount
 from common.utils.cookie_refresh import clear_cookie_refresh_snapshot
-from common.utils.xianyu_utils import trans_cookies
+from common.utils.xianyu_utils import cookie_identity_matches, cookie_owner_unb, trans_cookies
 
 
 async def save_account_cookie(
@@ -28,6 +28,14 @@ async def save_account_cookie(
     clear_snapshot: bool = True,
 ) -> None:
     """在现有事务中统一保存账号 Cookie。"""
+    # 串线保护：续期/扫码拿到的 Cookie 必须属于本账号，否则会把别人的登录态写进来
+    # （实际发生过：康的账号被写入唐的 Cookie，导致两个账号收到同一批 IM 消息）。
+    if not cookie_identity_matches(cookie_value, account.account_id):
+        logger.error(
+            f"【{account.account_id}】拒绝保存不属于本账号的 Cookie："
+            f"cookie.unb={cookie_owner_unb(cookie_value)} 与 account_id 不一致"
+        )
+        return
     account.cookie = cookie_value
     if clear_snapshot:
         account.metadata_json = clear_cookie_refresh_snapshot(account.metadata_json)
@@ -102,6 +110,15 @@ async def merge_account_cookie_fields(
                     )
                     return None
 
+                # 串线保护：若上游带来的字段里含 unb，且与本账号不一致，说明数据取自
+                # 别的账号的页面/会话，必须拒绝，否则会把别人身份合并进来。
+                incoming_unb = str(updates.get("unb") or "").strip()
+                if incoming_unb and incoming_unb != str(account.account_id or "").strip():
+                    logger.error(
+                        f"【{account_id}】拒绝合并不属于本账号的 Cookie 字段："
+                        f"unb={incoming_unb} 与 account_id 不一致"
+                    )
+                    return None
                 merged_cookies = trans_cookies(account.cookie or "")
                 merged_cookies.update(updates)
                 merged_cookies_str = "; ".join(
