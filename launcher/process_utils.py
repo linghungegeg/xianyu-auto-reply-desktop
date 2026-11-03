@@ -37,14 +37,41 @@ def kill_process_tree(pid: int):
             pass
 
 
+def _kill_by_port_posix(port: int):
+    """macOS/Linux：用 lsof 找出监听该端口的进程并结束它。
+
+    没有这段的话，上次运行残留的服务会一直占着 8089/8090/8091/9000，
+    新一次启动只能沿用旧进程，而旧进程里的账号浏览器桥接端口早已失效。
+    """
+    try:
+        result = subprocess.run(
+            ["lsof", "-nP", "-ti", f"tcp:{port}", "-sTCP:LISTEN"],
+            capture_output=True, text=True, timeout=5,
+        )
+        for line in result.stdout.splitlines():
+            pid_str = line.strip()
+            if not pid_str.isdigit():
+                continue
+            pid = int(pid_str)
+            if pid == os.getpid():
+                continue
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except Exception:
+                pass
+    except Exception:
+        pass
+
+
 def kill_by_port(port: int):
     """
-    通过端口号查找并杀掉占用该端口的进程（Windows）
+    通过端口号查找并杀掉占用该端口的进程
 
     Args:
         port: 端口号
     """
     if sys.platform != "win32":
+        _kill_by_port_posix(port)
         return
     try:
         # 用netstat查找占用端口的PID
