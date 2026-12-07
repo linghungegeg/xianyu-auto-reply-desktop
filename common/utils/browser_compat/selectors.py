@@ -1,6 +1,6 @@
 """playwright 选择器 → DrissionPage 定位符翻译。
 
-本代码库用到的 playwright 特有选择器语法（见 playwright_usage_report.md 第十节）：
+本代码库用到的 playwright 特有选择器语法：
 - ``text=xxx`` / ``text="xxx"``            文本选择器
 - ``prefix:has-text("xxx")``               后代文本包含
 - ``prefix:has(tag)``                      后代标签存在

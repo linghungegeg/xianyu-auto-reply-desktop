@@ -1,6 +1,6 @@
 """playwright 兼容层（同步面）：基于 DrissionPage 4.1.1.4 实现。
 
-仅覆盖本代码库实际使用的 playwright API 子集（playwright_usage_report.md 第十节），
+仅覆盖本代码库实际使用的 playwright API 子集，
 语义对齐要点：
 
 - 对象线程绑定：page/element/frame/locator 在创建线程之外调用抛

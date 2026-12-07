@@ -320,8 +320,7 @@ lanrenpuhuo/
 ├── scripts/             # 打包、探针、工具脚本
 ├── tests/               # 测试
 ├── docs/img/            # README 用的微信 / 赞赏码
-├── MACOS_BUILD.md       # macOS 构建与签名说明
-└── .docs/               # 设计与模块文档
+└── MACOS_BUILD.md       # macOS 构建与签名说明
 ```
 
 ---

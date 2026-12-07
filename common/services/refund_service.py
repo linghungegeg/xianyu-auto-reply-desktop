@@ -6,8 +6,7 @@
 2. 同意退款 / 拒绝退款
 3. 拒绝原因选项查询
 
-接口来源：从闲鱼卖家后台交易模块 bundle 挖出（公开 CDN，见
-`.docs/AFTER_SALES_API_INVENTORY.md`）：
+接口来源：从闲鱼卖家后台交易模块 bundle 挖出（公开 CDN）：
     https://g.alicdn.com/idle-pc/idle-seller-trade/0.0.26/js/main.js
 
 ## 重要：同意退款需要支付宝验证令牌

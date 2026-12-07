@@ -701,8 +701,8 @@ async def manual_delivery(
 
 # ==================== 售后（退款）操作 ====================
 #
-# 走闲鱼 mtop 接口（见 common/services/refund_service.py 与
-# .docs/AFTER_SALES_API_INVENTORY.md），用账号 Cookie 直接鉴权，
+# 走闲鱼 mtop 接口（见 common/services/refund_service.py），
+# 用账号 Cookie 直接鉴权，
 # 不依赖 Electron bridge。
 #
 # 注意：同意退款需要支付宝实名验证令牌，故拆成 prepare + agree 两步；

@@ -1,6 +1,6 @@
 """异常类型：playwright 兼容语义（DrissionPage 后端）。
 
-调用方代码依赖两类异常契约（见 playwright_usage_report.md 第十节）：
+调用方代码依赖两类异常契约：
 1. 超时异常：``wait_for_selector`` / ``goto`` 超时被 try/except 广泛捕获；
 2. 已分离（detached）/ 已断开（disconnected）：verification_checker 等按
    异常文本里的 'detached' / 'disconnected' 判断 frame 是否已随页面销毁。

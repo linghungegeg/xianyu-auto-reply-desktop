@@ -176,18 +176,6 @@ class Phase8AdminCloudTests(unittest.TestCase):
         self.assertNotIn('@router.delete("/risk-control-logs"', admin_route)
         self.assertIn("云端Admin不管理桌面端用户业务数据", admin_route)
 
-    def test_phase8_document_records_admin_and_local_boundaries(self) -> None:
-        doc = read_source("ELECTRON_LOCAL_CLIENT_PHASE8_ADMIN_CLOUD.md")
-        for text in (
-            "Admin 云端保留能力",
-            "客户端本地继续承载能力",
-            "Admin 禁止保存/展示的数据",
-            "客户端与 Admin 授权通信边界",
-            "阶段 9 进入条件",
-        ):
-            self.assertIn(text, doc)
-        self.assertIn("不触碰阶段 9 打包发布流程", doc)
-
 
 if __name__ == "__main__":
     unittest.main()

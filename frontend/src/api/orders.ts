@@ -137,7 +137,7 @@ export const updateOrderStatus = async (_id: string, _status: string): Promise<A
 }
 
 // ==================== 售后（退款）操作 ====================
-// 走闲鱼 mtop 接口，见 .docs/AFTER_SALES_API_INVENTORY.md
+// 走闲鱼 mtop 接口
 
 /** 退款详情里的一个渲染块（闲鱼服务端下发，按 render 类型展示） */
 export interface RefundComponent {
@@ -351,7 +351,7 @@ export const refuseComplaint = (
 }
 
 // ==================== 订单改价 / 延长提醒收货 / 赔付 / 小法庭 / 退运费 ====================
-// 全部走闲鱼 mtop，见 .docs/AFTER_SALES_API_INVENTORY.md
+// 全部走闲鱼 mtop
 
 /** 取改价页数据（商品信息与当前价格） */
 export const getPriceAdjustRender = (

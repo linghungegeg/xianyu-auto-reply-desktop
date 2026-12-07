@@ -323,8 +323,7 @@ lanrenpuhuo/
 ├── scripts/             # build, probe and tooling scripts
 ├── tests/               # tests
 ├── docs/img/            # WeChat and reward QR codes used by the READMEs
-├── MACOS_BUILD.md       # macOS build and signing guide
-└── .docs/               # design and module docs
+└── MACOS_BUILD.md       # macOS build and signing guide
 ```
 
 ---

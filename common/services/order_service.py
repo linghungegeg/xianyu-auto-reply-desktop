@@ -1687,7 +1687,7 @@ class OrderService:
             'quantity': quantity,
             'placed_at': placed_at,
             # 退款详情/同意/拒绝接口都要 refundId，而订单表没有独立列，
-            # 故存进 metadata 供售后页面读取（见 .docs/AFTER_SALES_API_INVENTORY.md）。
+            # 故存进 metadata 供售后页面读取。
             'metadata': {
                 'refund_id': (item.get('refundInfoVO') or {}).get('refundId', ''),
                 'refund_reason': (item.get('refundInfoVO') or {}).get('reason', ''),

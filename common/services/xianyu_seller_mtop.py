@@ -11,8 +11,6 @@
     appKey: '34839810'
     accountSite: 'xianyu'
     ext_headers.idle_site_biz_code: 'COMMONPRO'
-
-详见 `.docs/AFTER_SALES_API_INVENTORY.md`。
 """
 from __future__ import annotations
 
