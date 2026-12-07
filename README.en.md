@@ -209,7 +209,14 @@ This project is an enhanced branch of **[zhinianboke/xianyu-auto-reply](https://
 
 ### A. Desktop client (no server)
 
-Skip building: grab a ready-made package from **[Releases](https://github.com/linghungegeg/xianyu-auto-reply-desktop/releases/latest)** — macOS ships `lanren-puhuo-3.0.2-arm64.dmg` (about 598 MB, browser runtime included).
+Skip building: grab a ready-made package from **[Releases](https://github.com/linghungegeg/xianyu-auto-reply-desktop/releases/latest)**.
+
+| Platform | File | Notes |
+|---|---|---|
+| Windows x64 | `lanren-puhuo-3.0.2-win64.zip` (224 MB) | Portable, no installer: unzip and run `懒人铺货.exe` |
+| macOS arm64 | `lanren-puhuo-3.0.2-arm64.dmg` (598 MB) | Chromium and Python runtime bundled |
+
+> The Windows package has not been smoke-tested on Windows yet — please open an issue if it misbehaves.
 
 **Windows**: run this from the repository root
 

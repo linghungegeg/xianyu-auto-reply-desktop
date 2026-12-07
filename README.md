@@ -207,7 +207,14 @@
 
 ### A. 桌面客户端（免服务器）
 
-不想自己打包，直接下现成安装包：**[Releases](https://github.com/linghungegeg/xianyu-auto-reply-desktop/releases/latest)** —— macOS 提供 `lanren-puhuo-3.0.2-arm64.dmg`（约 598 MB，含浏览器运行时）。
+不想自己打包，直接下现成包：[**Releases**](https://github.com/linghungegeg/xianyu-auto-reply-desktop/releases/latest)
+
+| 平台 | 文件 | 用法 |
+|---|---|---|
+| Windows x64 | `lanren-puhuo-3.0.2-win64.zip`（224 MB） | 绿色免安装，解压后双击 `懒人铺货.exe` |
+| macOS arm64 | `lanren-puhuo-3.0.2-arm64.dmg`（598 MB） | 内置 Chromium 与 Python 运行时 |
+
+> Windows 包尚未在 Windows 实机验证，遇到问题请提 issue。
 
 **Windows**：仓库根目录执行
 
