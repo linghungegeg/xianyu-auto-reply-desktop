@@ -213,7 +213,7 @@ Skip building: grab a ready-made package from **[Releases](https://github.com/li
 
 | Platform | File | Notes |
 |---|---|---|
-| Windows x64 | `lanren-puhuo-3.0.2-win64.zip` (224 MB) | Portable, no installer: unzip and run `懒人铺货.exe` |
+| Windows x64 | `lanren-puhuo-3.0.2-win64.zip` (224 MB) | Portable, no installer: unzip and run `lanren-puhuo.exe` |
 | macOS arm64 | `lanren-puhuo-3.0.2-arm64.dmg` (598 MB) | Chromium and Python runtime bundled |
 
 > The Windows package has not been smoke-tested on Windows yet — please open an issue if it misbehaves.

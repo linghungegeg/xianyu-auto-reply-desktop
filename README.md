@@ -211,7 +211,7 @@
 
 | 平台 | 文件 | 用法 |
 |---|---|---|
-| Windows x64 | `lanren-puhuo-3.0.2-win64.zip`（224 MB） | 绿色免安装，解压后双击 `懒人铺货.exe` |
+| Windows x64 | `lanren-puhuo-3.0.2-win64.zip`（224 MB） | 绿色免安装，解压后双击 `lanren-puhuo.exe` |
 | macOS arm64 | `lanren-puhuo-3.0.2-arm64.dmg`（598 MB） | 内置 Chromium 与 Python 运行时 |
 
 > Windows 包尚未在 Windows 实机验证，遇到问题请提 issue。
