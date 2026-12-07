@@ -207,7 +207,7 @@
 
 ### A. 桌面客户端（免服务器）
 
-不想自己打包，直接下现成安装包：**[Releases](https://github.com/linghungegeg/xianyu-auto-reply-desktop/releases/latest)** —— macOS 提供 `懒人铺货-3.0.2-arm64.dmg`。
+不想自己打包，直接下现成安装包：**[Releases](https://github.com/linghungegeg/xianyu-auto-reply-desktop/releases/latest)** —— macOS 提供 `lanren-puhuo-3.0.2-arm64.dmg`（约 598 MB，含浏览器运行时）。
 
 **Windows**：仓库根目录执行
 
