@@ -1,317 +1,283 @@
+<div align="center">
+
 # 懒人铺货
 
-软件名称：懒人铺货。
+**闲鱼多账号自动化系统 · 增强分支** —— 账号托管 · 消息应答 · 自动发货 · 商品搬家与监控 · 发布分销 · 数据统计，桌面客户端与服务端一套代码。
 
-基于 FastAPI + React + MySQL + Redis + Playwright 的闲鱼多账号自动化系统。
+<p>
+  <img alt="version" src="https://img.shields.io/badge/version-3.0.2-blue.svg">
+  <img alt="license" src="https://img.shields.io/badge/license-AGPL--3.0-orange.svg">
+  <img alt="platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg">
+  <img alt="python" src="https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white">
+  <img alt="node" src="https://img.shields.io/badge/Node.js-18%2B-339933?logo=node.js&logoColor=white">
+</p>
 
-主系统负责账号管理、消息收发、自动回复、自动发货、商品发布与后台管理；`promotion` 子项目负责返佣账号、选品规则、素材库、发布规则、删除规则和相关修复任务。
+<p>
+  <img alt="react" src="https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=white">
+  <img alt="electron" src="https://img.shields.io/badge/Electron-31-47848F?logo=electron&logoColor=white">
+  <img alt="fastapi" src="https://img.shields.io/badge/FastAPI-async-009688?logo=fastapi&logoColor=white">
+  <img alt="fork" src="https://img.shields.io/badge/fork%20of-zhinianboke%2Fxianyu--auto--reply-181717?logo=github&logoColor=white">
+  <a href="https://github.com/linghungegeg/xianyu-auto-reply-desktop/releases/latest"><img alt="download" src="https://img.shields.io/badge/download-Releases-brightgreen"></a>
+  <img alt="status" src="https://img.shields.io/badge/status-%E5%87%86%E5%A4%87%E5%BC%80%E6%BA%90-brightgreen">
+  <img alt="prs" src="https://img.shields.io/badge/PRs-welcome-brightgreen">
+</p>
 
-## 🔴 说明
+**语言：中文（默认） · [English](README.en.md)**
 
-> **🔴 诚邀各位开发者提交pr，完善系统**
->
-> **🔴 承接各类项目定制，各类项目均可，有需要可联系，另外我菜，不一定都会**
+[功能清单](#功能清单) · [与上游差异](#与上游差异) · [快速开始](#快速开始) · [技术栈](#技术栈) · [macOS 构建](MACOS_BUILD.md)
 
-## 🔴 最新源码地址(建议转存)
-
-> 🔴 我用夸克网盘给你分享了「自动发货」，点击链接或复制整段内容，打开「夸克网盘APP」即可获取。
-> 
-> 🔴 /~79313YhCQU~:/
-> 
-> 🔴 **链接：https://pan.quark.cn/s/af567356cba7**
-
-## 交流群
-
-| 微信群 | QQ群 | 微信公众号 | Telegram | 赞赏支持 |
-|:---:|:---:|:---:|:---:|:---:|
-| ![微信群](https://xy.zhinianboke.com/static/qrcode/wechat-group.jpg) | ![QQ群](https://xy.zhinianboke.com/static/qrcode/qq-group.jpg) | ![微信公众号](https://xy.zhinianboke.com/static/qrcode/wechat-official-group.jpg) | ![Telegram](https://xy.zhinianboke.com/static/qrcode/telegram-group.png) | ![赞赏支持](https://xy.zhinianboke.com/static/qrcode/reward-group.png) |
-| 扫码加入微信交流群 | 扫码加入QQ交流群 | 关注公众号发送"最新源码"获取最新代码 | 扫码加入Telegram群 | 如果觉得好用，请作者喝杯咖啡 |
-
-如群二维码过期，请关注公众号获取最新群链接。
+</div>
 
 ---
 
-## 功能概览
+## 这是什么
 
-### 主系统
+闲鱼多账号自动化系统：一套后台管住多账号的登录、消息、订单、发货、商品与分销，配上桌面客户端后不用自己搭服务器也能跑。
 
-| 模块 | 说明 |
-|------|------|
-| 多账号管理 | 支持多个闲鱼账号登录、状态切换、Cookie 维护与登录续期 |
-| 自动回复 | 支持文本关键词、图片关键词、默认回复、商品专属回复 |
-| AI 回复 | 支持大模型上下文对话与智能回复 |
-| 自动发货 | 支持卡券、虚拟商品、自动补发、发送结果记录 |
-| 在线聊天 | 支持会话列表、消息收发、聊天联动 |
-| 商品发布 | 支持素材库、地址库、单品发布、批量发布、发布日志 |
-| 订单与评价 | 订单拉取、自动评价、求小红花、状态跟踪 |
-| 商品采集与分销 | Goofish 采集、货源管理、对接记录、结算链路 |
-| 通知与风控 | 支持消息通知、风控日志、系统反馈与公告管理 |
+本项目是 **[zhinianboke/xianyu-auto-reply](https://github.com/zhinianboke/xianyu-auto-reply)** 的增强分支 —— 上游的服务端骨架保留可用，本分支在其上补了桌面客户端、内置浏览器、macOS 打包、商品搬家与监控等能力，并做了一轮稳定性改造。
 
-### 返佣子系统
+| 项 | 值 |
+|---|---|
+| 仓库 | `xianyu-auto-reply-desktop`（独立仓库发布，非 GitHub fork） |
+| 基线 | 上游 `v3.0.2` |
+| 程序版本 | `3.0.2`（`launcher/version.py`） |
+| 运行平台 | Windows 10/11 x64 · macOS arm64 · Linux（Docker） |
+| 使用形态 | 桌面客户端（本地 SQLite，免服务器） / 服务端（MySQL + Redis + Docker） |
+| 许可 | AGPL-3.0 |
 
-| 模块 | 说明 |
-|------|------|
-| 返佣账号 | 返佣账号登录、状态管理、Cookie 维护 |
-| 选品规则 | 按规则抓取候选商品并自动写入素材库 |
-| 素材库 | 管理标题、图片、详情、淘口令、短链、库存、发布状态 |
-| 发布规则 | 定时发布返佣商品，复用公共发布能力 |
-| 删除规则 | 定时删除已发布商品 |
-| 补偿任务 | 已发布商品 ID 回写、短链修复、卡券补偿等 |
+---
+
+## 功能清单
+
+### 账号与登录
+
+| 功能 | 说明 |
+|---|---|
+| 多账号管理 | 扫码登录、密码登录、人脸验证、共享扫码、Cookie 导入与维护、启停与状态切换 |
+| 续期体系 | 登录续期、Token 续期、Cookies 刷新、接口续期 Cookies，四类批次都有日志可查 |
+| 会话托管 | 账号级浏览器分区常驻，登录态可复用，不用反复扫码 |
+| 代理管理 | 账号级代理配置与轮换 |
+
+### 消息与应答
+
+| 功能 | 说明 |
+|---|---|
+| 在线聊天 | 会话列表、消息收发、图片消息、快速短语、客服订单联动 |
+| 自动回复 | 文本 / 图片关键词、默认回复、商品专属回复、只回复一次等策略 |
+| AI 回复 | 接入大模型做上下文对话与智能应答 |
+| 消息过滤 | 系统消息、通用短语、指定规则过滤，避免对系统通知自动应答 |
+| 黑名单与风控 | 买家黑名单、禁止发货规则、信用与风控日志 |
+| 通知渠道 | 钉钉 / 飞书 / 邮件 / Webhook，支持多渠道并发通知与关闭记录 |
+
+### 交易与资金
+
+| 功能 | 说明 |
+|---|---|
+| 订单管理 | 订单拉取、状态跟踪、确认收货消息、地址发货 |
+| 卡券与自动发货 | 卡券库、关键词触发发货、批量卡券、发货超时与补发货、发货结果记录 |
+| 售后工具 | 仅退款、取消订单、售后处理入口 |
+| 分销 | 货源管理、货源广场、分销卡券与提货、对接商品、代理订单、分销商与下级分销商、结算 |
+| 支付与提现 | 支付宝（官方 / 易支付）、Stripe、Airwallex；资金流水与提现管理 |
+
+### 商品与内容
+
+| 功能 | 说明 |
+|---|---|
+| 素材库 | 标题、图片、详情、淘口令、短链、库存、发布状态集中管理 |
+| 发布 | 单品发布、批量发布、定时发布、地址库、发布日志 |
+| 商品搬家 | 按链接、按卖家、从监控商品批量搬家入素材库；详情走账号页内 mtop 接口，单件约 2 秒；图片并发下载、统一转 JPG 落本地，素材库自包含 |
+| 商品管理 | 在售商品列表、改价、上下架、官方推荐标记 |
+| 日常运营 | 擦亮、补评价、求小红花，支持定时任务与手动触发 |
+
+### 采集与监控
+
+| 功能 | 说明 |
+|---|---|
+| 闲鱼监控 | 关键词上新监控（价格区间、新发布、省市区筛选）、账号轮换、单商品失败隔离 |
+| 采集商品 | 监控命中的商品入库，可直接批量搬家或发布 |
+| 选品分析 | 按价格、热度、来源做选品参考 |
+| 官方推荐 | 发布成功后进入官方推荐池，客户端上报 + 后台审核 |
+
+### 数据与后台
+
+| 功能 | 说明 |
+|---|---|
+| 仪表盘 / 数据分析 | 数据总览、趋势、账号与订单维度统计 |
+| 执行任务 | 全部定时任务总览，可手动触发单轮 |
+| 运行设置 | 本地客户端的运行参数（浏览器、代理、通知、备份等） |
+| Admin 后台 | 用户、卡密激活、公告、广告与弹窗、资金流水、提现、日志中心（补发货 / 补评价 / 擦亮 / 续期 / 备份等） |
+| 其他 | 使用教程、意见反馈、广告申请、免责声明、关于 |
+
+### 本分支新增与增强
+
+| 能力 | 说明 |
+|---|---|
+| 桌面客户端 | Electron 壳 + 本地 SQLite 模式，三个 Python 服务由启动器拉起与托管，托盘常驻，双击即用 |
+| 内置浏览器 | 账号窗口在 Electron 内以持久化分区运行，登录、Cookie、滑块、mtop 调用都在同一容器 |
+| **秒级商品搬家** | 详情抓取走账号页内接口而不是另起浏览器，单件约 2 秒；批量搬家 3 并发，图片下载后转 JPG 落本地 |
+| 闲鱼监控 | 关键词上新监控与选品分析，可把命中商品一键搬进素材库 |
+| 卡密激活 | 天 / 周 / 月 / 季 / 年卡，一机一码、客户端兑换、一次换绑、到期停用 |
+| macOS 支持 | `.app` / `.dmg`（arm64）、签名与公证、打包后 5 项自检，运行时不往包体写文件 |
+| 飞书指令 | 查询订单 / 待发货 / 账号 / 商品 / 监控 / 状态，操作上下架与改价，建监控、加入搬家；配置 AI 后可直接用自然语言提问 |
+| 热更 | 客户端内更新包下发与生效（macOS 侧应用逻辑待补） |
+
+---
+
+## 与上游差异
+
+| 维度 | 上游 xianyu-auto-reply | 本分支 |
+|---|---|---|
+| 部署形态 | 以 Linux 服务器 + Docker 为主 | 桌面客户端优先，服务端模式完整保留 |
+| 数据存储 | MySQL + Redis | MySQL + Redis，或本地 SQLite |
+| 浏览器自动化 | 独立 Chromium 进程 | Electron 内置浏览器 + 账号级持久分区 + 内部 bridge |
+| 平台 | Linux / Windows | Windows 绿色版 + macOS arm64 |
+| 交付物 | Docker 镜像、源码 | 绿色 EXE、`.app`、`.dmg`、热更包 |
+| 授权 | 无 | 卡密激活：一机一码、换绑、到期停用 |
+| 首启成本 | 配 `.env`、装依赖、装浏览器 | 包内自带 Python 运行时、站点包与 Chromium |
+| 诊断 | 日志 | 日志 + 离线探针脚本 + 打包后自检 |
+
+---
+
+## 稳定性改造
+
+- **Cookie 归属校验**：写库与字段合并前校验 Cookie 内的账号身份，跨账号的 Cookie 一律拒绝写入，避免多账号串线。
+- **云端备份**：同步回写不再被判定为本地变更，避免反复生成全量快照；恢复后持久化密钥，历史快照仍可解密。
+- **滑块处理**：需要验证时把账号窗口显示出来；macOS 提供人工滑动模式，拖完自动继续取 Token。
+- **Token 刷新**：修正刷新接口的调用链，失败时明确回传「需滑块」或「登录态失效」，不再一律 500。
+- **IM 事件流**：透出 bridge 错误正文，能区分未登录、初始化中与调试器冲突；断流自动重连并弹窗提示。
+- **进程与端口**：启动前清理本项目残留服务；进程识别改为 pid 归属 + 端口连通性双重判定，避免误杀其他程序。
+- **窗口可见性**：滑块、会话被拒、事件流初始化失败时自动显示账号窗口，不给用户一个静默失败的后台。
+
+---
 
 ## 技术栈
 
 ### 后端与自动化
 
-| 技术 | 说明 |
-|------|------|
-| FastAPI | 主系统与返佣后端 API 服务 |
-| SQLAlchemy 2.0 | ORM 与数据库访问 |
-| MySQL 8.0 | 主数据存储 |
-| Redis 7 | 缓存、会话与任务辅助 |
-| Playwright | 登录、Cookie 刷新、发布等浏览器自动化 |
-| APScheduler | 定时任务调度 |
-| Loguru | 日志管理 |
+| 技术 | 用途 |
+|---|---|
+| Python 3.11+ | 服务端运行时 |
+| FastAPI | backend-web / websocket / scheduler / promotion 四套 API |
+| SQLAlchemy 2.0 | ORM 与异步会话（MySQL + SQLite 双后端） |
+| MySQL 8.0 / SQLite | 主数据存储（服务端模式 / 本地客户端模式） |
+| Redis 7 | 缓存、会话、任务辅助（服务端模式） |
+| Playwright + patchright | 登录、Cookie 续期、发布、采集 |
+| APScheduler | 自动发货、补评价、擦亮、订单拉取、Cookie 刷新等定时任务 |
+| Loguru | 结构化日志 |
 
 ### 前端
 
-| 技术 | 说明 |
-|------|------|
+| 技术 | 用途 |
+|---|---|
 | React 18 + TypeScript | 主系统与返佣前端 |
-| Vite | 开发与构建 |
-| TailwindCSS | 主系统 UI 样式 |
+| Vite | 开发与构建（`build` / `build:local` 双模式） |
+| TailwindCSS | 主系统 UI |
 | Zustand | 状态管理 |
-| Lucide React | 图标体系 |
+| Lucide React / Recharts | 图标与图表 |
 
-### 部署
+### 桌面与交付
 
-| 技术 | 说明 |
-|------|------|
-| Docker / Docker Compose | 容器化部署 |
-| Nginx | 前端静态资源与反向代理 |
+| 技术 | 用途 |
+|---|---|
+| Electron 31 | 桌面壳、内置浏览器、账号上下文 bridge、托盘 |
+| Nuitka | Windows 启动器 EXE |
+| 自研打包脚本 | macOS `.app` / `.dmg`、签名、公证、自检 |
+| Docker / Compose + Nginx | 服务端部署 |
 
-## 系统要求
+---
 
-### 开发环境
+## 服务与端口
 
-- Python 3.11+
-- Node.js 18+
-- MySQL 8.0+
-- Redis 6+
-- Chromium / Chrome（Playwright 相关功能）
-
-### 生产环境
-
-- Docker 20.10+
-- Docker Compose 2.0+
-- 最低 2 核 CPU / 4GB 内存
-- 推荐 4 核 CPU / 8GB 内存
-
-## 项目结构
-
-```text
-xianyu-auto-reply/
-├── backend-web/          # 主 Web API 服务（端口 8089）
-├── websocket/            # 闲鱼连接与消息处理服务（端口 8090）
-├── scheduler/            # 定时任务服务（端口 8091）
-├── common/               # 主系统与返佣系统共享模块
-├── frontend/             # 主系统前端（端口 9000）
-├── launcher/             # Windows 桌面启动器（Nuitka 打包为 EXE）
-├── promotion/
-│   ├── backend/          # 返佣后端（端口 8092）
-│   └── frontend/         # 返佣前端（端口 9001）
-├── scripts/              # CI/CD 与工具脚本
-├── docker/frontend/      # 前端 Dockerfile 与 Nginx 配置
-├── docker-compose.yml    # 本地源码构建编排
-├── deploy.sh             # 一键部署脚本（自动生成远程镜像版 compose）
-├── deploy_remote.sh      # 远程 MySQL/Redis 一键部署脚本（自动生成 docker-compose.remote.yml）
-├── update.sh             # 一键更新脚本（拉取最新远程镜像）
-├── build.sh              # 本地源码全量构建脚本
-├── build_frontend.sh     # 单独构建并重启 Frontend
-├── build_backend_web.sh  # 单独构建并重启 Backend-Web
-├── build_websocket.sh    # 单独构建并重启 WebSocket
-├── build_scheduler.sh    # 单独构建并重启 Scheduler
-├── EXE打包构建.bat       # Windows 桌面启动器打包脚本
-├── 离线依赖打包.bat      # Windows 离线依赖打包脚本
-└── README.md
-```
-
-### 服务职责
-
-| 服务 | 默认端口 | 说明 |
-|------|----------|------|
+| 服务 | 默认端口 | 职责 |
+|---|---|---|
 | `frontend` | 9000 | 主系统前端 |
-| `backend-web` | 8089 | 主系统 API 网关、业务接口 |
-| `websocket` | 8090 | 闲鱼 WebSocket、消息收发、登录与订单联动 |
+| `backend-web` | 8089 | 主系统 API 网关与业务接口 |
+| `websocket` | 8090 | 闲鱼连接、消息收发、扫码登录、订单联动 |
 | `scheduler` | 8091 | 定时任务执行器 |
 | `promotion/backend` | 8092 | 返佣后端 API |
 | `promotion/frontend` | 9001 | 返佣前端 |
 
-### 架构说明
+- 三个后端服务都提供 `/health` 健康检查。
+- Docker 依赖链：`mysql/redis → backend-web → websocket → scheduler`，`frontend → backend-web`。
+- 返佣子系统（`promotion/`）前后端独立，不在根目录 Compose 编排内，需单独启动。
 
-- 主系统采用多服务拆分：
-  - `frontend` 负责界面与交互
-  - `backend-web` 负责大部分业务 API
-  - `websocket` 负责闲鱼实时连接、扫码登录、消息处理
-  - `scheduler` 负责自动发货、评价、订单拉取、Cookie 刷新等定时任务
-  - `common` 提供模型、数据库、自检、公共服务与工具
-- 返佣子系统位于 `promotion/` 目录，前后端独立，当前不在根目录 Docker Compose 编排内
-- 主系统三个后端服务都提供 `/health` 健康检查接口
-- Docker 依赖链：mysql/redis → backend-web → websocket → scheduler；frontend → backend-web
-
-## 后续融合规划与工程约束
-
-目标是将 `参考源/ai-goofish-monitor` 的核心能力融合到现有 xianyu 模块中，不单独运行第二套监控系统，不新增重复的前端、任务调度器、数据库或业务链路。
-
-### 分阶段实施
-
-1. **统一 AI 能力层**
-   - 统一接入 AI 文本、标题文案、多模态分析和 AI Image 生图。
-   - 按文本能力、图片能力分别配置主通道和备用通道。
-   - 复用现有 MySQL、Redis、用户权限、Admin、素材库和任务调度。
-
-2. **融合商品监控核心能力**
-   - 融合 AI 判断 / 关键词判断双模式。
-   - 支持自然语言创建监控任务，并通过后台任务展示生成进度。
-   - 融合价格范围、新发布范围、省市区筛选、账号/代理轮换。
-   - 使用受控并发和单商品失败隔离，避免一个商品阻塞整轮任务。
-
-3. **融合结果分析与价格洞察**
-   - 统一写入现有采集商品和监控日志。
-   - 增加价格历史快照、均价、中位数、最低价、最高价。
-   - 支持当前价格与历史价格、市场价格的对比分析。
-   - 复用现有通知渠道，不新增第二套通知系统。
-
-4. **接入 AI 图片与商品内容生成**
-   - 支持文生图、图生图、白底图生成和扒图二次优化。
-   - 根据商品类型生成标题和商品文案。
-   - 生成结果回填现有商品素材库，继续复用单品发布和批量发布。
-
-5. **Admin、卡密与扣费**
-   - 在现有 Admin 后台配置 AI 主备通道、超时、失败切换规则和生成单价。
-   - 支持天卡、周卡、月卡、季卡、年卡、一机一码、客户端兑换和一次换绑。
-   - 到期后客户端停止使用，必须重新激活。
-   - 图片生成、标题生成和文案生成统一写入余额/次数扣费流水。
-   - 记录卡密生成、兑换、换绑、到期和扣费审计日志。
-
-6. **独立 EXE 与完整验收**
-   - 继续使用 `launcher` 和 Nuitka 打包“懒人铺货”Windows 客户端。
-   - 将激活校验、AI、生图、监控和服务管理纳入同一套发布包。
-   - 验收主备通道切换、任务去重、扣费去重、激活到期、换绑和素材发布。
-
-### 跨阶段约束
-
-- 每个阶段必须独立实现、独立测试、独立复检，通过后才能进入下一阶段。
-- 只保留一条任务状态链路：`pending → primary → fallback → success/failed`。
-- 备用通道只能接管同一个任务，必须复用原任务 ID；禁止并行双调用、重复落库、重复通知和重复扣费。
-- 涉及 Cookie、密码、API Key、卡密、机器码、图片、用户和资金信息的客户端、服务端、跨主机和第三方网关传输必须使用 HTTPS/WSS。
-- 禁止使用 HTTP 明文作为生产回退通道；开发环境的本机接口不得暴露到外网，且不得承载未脱敏的敏感数据。
-- 敏感信息不得放入 URL 查询参数，不得写入普通日志；API Key、Cookie、卡密和支付信息必须脱敏或由后端保管。
-- 优先复用现有账号、监控、素材、余额、资金流水和 Admin 能力，不新增一次性重复抽象。
+---
 
 ## 快速开始
 
-### 方式一：服务器一键部署（推荐）
+### A. 桌面客户端（免服务器）
 
-服务器已安装 Docker 与 Docker Compose 后，直接执行一键部署脚本即可：
+不想自己打包，直接下现成安装包：**[Releases](https://github.com/linghungegeg/xianyu-auto-reply-desktop/releases/latest)** —— macOS 提供 `懒人铺货-3.0.2-arm64.dmg`。
 
-```bash
-curl -fsSL https://xy-update.zhinianboke.com/deploy.sh | sed 's/\r$//' | bash
+**Windows**：仓库根目录执行
+
+```bat
+EXE打包构建.bat
 ```
 
-该脚本会自动完成部署所需的配置生成、镜像拉取、旧容器清理与服务启动。
+产物是绿色版 EXE。首次启动会自动拉起三个 Python 服务、初始化本地 SQLite、安装缺失的浏览器依赖。
 
-更新版本，直接执行一键更新脚本即可：
+**macOS**：
 
 ```bash
-curl -fsSL https://xy-update.zhinianboke.com/update.sh | sed 's/\r$//' | bash
+# 一次性环境
+curl -LsSf https://astral.sh/uv/install.sh | sh
+uv python install 3.12
+uv venv .venv --python 3.12
+
+# 打包（带浏览器 + 打包后自检）
+.venv/bin/python scripts/build_macos_app.py --with-browsers --verify
 ```
 
-### 方式二：克隆仓库部署
+产物：`dist-mac/懒人铺货.app`、`dist-mac/懒人铺货-3.0.2-arm64.dmg`。未签名的包对外分发会被 Gatekeeper 拦，处理方式见 [MACOS_BUILD.md](MACOS_BUILD.md)。
+
+### B. 源码本地跑（开发调试）
 
 ```bash
-git clone https://github.com/zhinianboke/xianyu-auto-reply.git
-cd xianyu-auto-reply
+# 1) Python 侧：装三个服务依赖的并集
+#    不要分别 pip install -e，backend-web / websocket / scheduler 顶层都叫 app/，会互相覆盖
+python - <<PY
+import tomllib, pathlib
+deps = set()
+for p in ("backend-web", "websocket", "scheduler"):
+    deps.update(tomllib.loads((pathlib.Path(p) / "pyproject.toml").read_text())["project"]["dependencies"])
+print("\n".join(sorted(deps)))
+PY
+
+# 2) 前端 + Electron
+npm install
+cd frontend && npm install && npm run build:local -- --outDir dist && cd ..
+
+# 3) 起客户端（内部自动拉起三个服务）
+npm run electron
+```
+
+需要单独调试某个服务时，把 `backend-web/.env.example` 复制成 `backend-web/.env`（websocket、scheduler 同理），本地模式重点对齐这几项：
+
+```env
+DATABASE_BACKEND=sqlite
+LOCAL_CLIENT_MODE=true
+LOCAL_CLIENT_DATA_DIR=./data
+LOCAL_SQLITE_PATH=./data/app.sqlite
+LOCAL_BROWSER_PROFILE_DIR=./data/browser_profile
+BACKUP_DIR=./backups
+TZ=Asia/Shanghai
+```
+
+### C. 服务端 Docker 部署
+
+```bash
+# 本地源码全量构建并启动
+bash build.sh rebuild
+
+# 或远程镜像一键部署（首次）
 bash deploy.sh
-```
 
-- 首次运行会自动生成 `.env` 配置文件和 `docker-compose.deploy.yml`
-- 从阿里云镜像仓库拉取预构建镜像并启动
-- 如果检测到加密版容器会自动清理（保留数据卷）
-- 部署完成后默认访问地址：
-  - 前端：`http://服务器IP:9000`
-  - API 文档：`http://服务器IP:8089/docs`
-  - 默认账号：`admin` / `admin123`
-
-后续更新：
-
-```bash
+# 后续更新
 bash update.sh
 ```
 
-### 方式三：使用远程 MySQL / Redis 部署
-
-当 MySQL 和 Redis 由外部（如云数据库 RDS、独立服务器或已有实例）提供时，可使用 `deploy_remote.sh`。
-该脚本**不内置 mysql/redis 容器**，仅拉取并启动 4 个应用服务（frontend / backend-web / websocket / scheduler），
-数据库连接信息通过 `.env.remote` 配置。与方式一相同，直接远程拉取脚本执行即可：
-
-```bash
-# 1) 首次运行：自动生成 .env.remote 后退出，提示填写远程连接信息
-curl -fsSL https://xy-update.zhinianboke.com/deploy_remote.sh | sed 's/\r$//' | bash
-
-# 2) 编辑 .env.remote，填写真实的远程地址（勿填 localhost）
-#    MYSQL_HOST / REDIS_HOST 等
-vim .env.remote
-
-# 3) 再次运行：校验配置 → 自动生成 docker-compose.remote.yml → 拉取镜像 → 启动
-curl -fsSL https://xy-update.zhinianboke.com/deploy_remote.sh | sed 's/\r$//' | bash
-```
-
-> 已克隆仓库的也可改用本地脚本：`bash deploy_remote.sh`（首次生成配置后退出，填好 `.env.remote` 再次执行）。
-
-- 首次运行自动生成 `.env.remote`，每次运行自动生成 `docker-compose.remote.yml`，均不影响根目录原有的 `.env` / `docker-compose.yml` / `docker-compose.deploy.yml`
-- 容器名与主套保持一致（`xianyu-backend-web` / `xianyu-websocket` / `xianyu-scheduler` / `xianyu-frontend`），与方式二/方式四属于同一套部署，二者只需选其一，不要同时启动
-- 远程 MySQL 需提前创建好数据库（默认 `xianyu_data`）并授权部署机 IP 远程访问，应用启动时会自动建表与补齐字段
-- 若远程库/缓存就在宿主机上，请使用 `host.docker.internal` 或宿主机内网 IP，**不要填 `localhost` / `127.0.0.1`**
-
-### 方式四：本地源码 Docker 构建
-
-```bash
-bash build.sh rebuild
-```
-
-常用命令：
-
-| 命令 | 说明 |
-|------|------|
-| `bash build.sh rebuild` | 删除旧容器与镜像，重新构建并启动 |
-| `bash build.sh start` | 启动服务 |
-| `bash build.sh stop` | 停止服务 |
-| `bash build.sh restart` | 重启服务 |
-| `bash build.sh logs` | 查看实时日志 |
-| `bash build.sh status` | 查看服务状态 |
-
-单独重建某个服务（不影响其他服务）：
-
-```bash
-bash build_frontend.sh      # 重建前端
-bash build_backend_web.sh   # 重建 Backend-Web
-bash build_websocket.sh     # 重建 WebSocket
-bash build_scheduler.sh     # 重建 Scheduler
-```
-
-### 方式五：源码本地开发
-
-#### 1. 准备基础服务
-
-可以使用本机 MySQL / Redis，也可以仅用 Docker 启动基础设施：
-
-```bash
-docker compose up -d mysql redis
-```
-
-#### 2. 创建服务配置
-
-主系统常用 `.env` 配置示例：
+服务端模式的 `.env` 参考：
 
 ```env
 ENVIRONMENT=development
@@ -322,206 +288,104 @@ MYSQL_PASSWORD=root
 MYSQL_DATABASE=xianyu_data
 REDIS_HOST=127.0.0.1
 REDIS_PORT=6379
-REDIS_PASSWORD=
 REDIS_DB=0
-CORS_ORIGINS=*
 BACKEND_WEB_PORT=8089
 WEBSOCKET_PORT=8090
 SCHEDULER_PORT=8091
 WEBSOCKET_SERVICE_URL=http://127.0.0.1:8090
 SCHEDULER_SERVICE_URL=http://127.0.0.1:8091
 BACKEND_WEB_SERVICE_URL=http://127.0.0.1:8089
-STATIC_DIR=static
+CORS_ORIGINS=*
 TZ=Asia/Shanghai
 ```
 
-#### 3. 启动主系统后端
+默认入口：前端 `http://服务器IP:9000`，API 文档 `http://服务器IP:8089/docs`。首次部署请立刻修改默认管理员口令。
+
+---
+
+## 目录结构
+
+```text
+lanrenpuhuo/
+├── backend-web/         # 主 Web API 服务（8089）
+├── websocket/           # 闲鱼连接与消息处理（8090）
+├── scheduler/           # 定时任务（8091）
+├── common/              # 主系统与返佣共享模块（模型 / DB / 浏览器 / 通知）
+├── frontend/            # 主系统前端（9000）
+├── electron/            # 桌面壳、内置浏览器、bridge、托盘
+├── launcher/            # 启动器、服务托管、激活、更新、版本号
+├── promotion/           # 返佣子系统（backend 8092 / frontend 9001）
+├── cloud-code/          # 云端 Admin 相关服务
+├── docker/              # 前端 Dockerfile 与 Nginx 配置
+├── scripts/             # 打包、探针、工具脚本
+├── tests/               # 测试
+├── docs/img/            # README 用的微信 / 赞赏码
+├── MACOS_BUILD.md       # macOS 构建与签名说明
+└── .docs/               # 设计与模块文档
+```
+
+---
+
+## 与上游同步
+
+上游有新版本时按模块移植，不做整仓合并；移植优先级：`backend-web` 业务接口 → `common` 数据层与服务 → `frontend` 页面 → `docker` 与部署脚本。`electron/`、`launcher/`、`scripts/build_macos_app.py` 是本分支独有，冲突时以本分支为准。
 
 ```bash
-# Backend-Web 服务
-cd backend-web
-python -m venv .venv
-# Windows: .venv\Scripts\activate
-# Linux/macOS: source .venv/bin/activate
-pip install -e .
-python -m playwright install chromium
-python -m patchright install chromium
-python main.py
+git remote add upstream https://github.com/zhinianboke/xianyu-auto-reply.git
+git fetch upstream --depth=1
+git diff --stat upstream/main HEAD -- backend-web common frontend
+git checkout -b sync/upstream-YYYYMMDD
 ```
 
-```bash
-# WebSocket 服务
-cd websocket
-python -m venv .venv
-# Windows: .venv\Scripts\activate
-# Linux/macOS: source .venv/bin/activate
-pip install -e .
-python -m playwright install chromium
-python -m patchright install chromium
-python main.py
-```
+---
 
-```bash
-# Scheduler 服务
-cd scheduler
-python -m venv .venv
-# Windows: .venv\Scripts\activate
-# Linux/macOS: source .venv/bin/activate
-pip install -e .
-python -m playwright install chromium
-python main.py
-```
+## 后续计划
 
-#### 4. 启动前端
+- [ ] 依赖锁定（`requirements.lock` / `uv lock`），保证同版本可复现构建
+- [ ] 统一 CI 入口，把现有测试纳进流水线
+- [ ] 三个服务的 `.env.example` 补齐全部变量
+- [ ] macOS 更新器与热更逻辑移植
+- [ ] macOS Intel / 通用包
+- [ ] 桌面端把滑块验证流程再简化（macOS 目前依赖人工拖动）
 
-```bash
-cd frontend
-npm install
-npm run dev
-```
+---
 
-#### 5. 启动返佣子系统
+## 已知限制
 
-```bash
-# 返佣后端
-cd promotion/backend
-pip install -e .
-python main.py
+- **macOS 仅 arm64**：暂未产出 Intel / 通用包。
+- **macOS 滑块**：真实鼠标注入依赖 Windows `SendInput`，mac 上走人工滑动。
+- **macOS 更新器**：更新包解压依赖 PowerShell，mac 侧应用逻辑待补。
+- **依赖未锁版本**：不同构建机打出来的包依赖可能不同，开源前会补 lock。
 
-# 返佣前端
-cd promotion/frontend
-npm install
-npm run dev
-```
+---
 
-## 配置说明
+## 许可证与免责
 
-### 关键环境变量
+本项目沿用上游 **[GNU Affero General Public License v3.0 (AGPL-3.0)](LICENSE)**。
 
-| 变量 | 说明 |
-|------|------|
-| `MYSQL_HOST` / `MYSQL_PORT` / `MYSQL_USER` / `MYSQL_PASSWORD` / `MYSQL_DATABASE` | MySQL 连接 |
-| `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` / `REDIS_DB` | Redis 连接 |
-| `JWT_SECRET_KEY` | JWT 密钥，由数据库统一托管（首次启动自动生成并持久化），无需手动配置 |
-| `BACKEND_WEB_PORT` / `WEBSOCKET_PORT` / `SCHEDULER_PORT` | 各服务端口 |
-| `WEBSOCKET_SERVICE_URL` / `SCHEDULER_SERVICE_URL` / `BACKEND_WEB_SERVICE_URL` | 服务间调用地址 |
-| `BACKEND_WEB_PUBLIC_URL` | 对外访问地址，用于生成文件 URL |
-| `CORS_ORIGINS` | CORS 白名单 |
-| `BROWSER_HEADLESS` | Playwright 是否无头运行 |
+- 上游声明「仅供学习研究，严禁商业用途」，本分支沿用该声明；商业使用请先取得上游作者与本分支维护者的书面许可。
+- 本项目与闲鱼平台无任何隶属关系，仅做个人账号自动化管理的技术实现。使用前请自行确认符合平台规则与当地法律法规。
+- 一切使用后果由使用者自行承担。
 
-### 数据库与初始化
+### 特别鸣谢
 
-- 主系统启动时自动建表、自检、缺失字段补齐、默认数据初始化
-- 默认管理员：`admin` / `admin123`
-- 返佣系统启动时执行独立的数据库自检
-- 返佣系统表统一使用 `fy_` 前缀
-- 不依赖外键约束，关系由代码维护
-- 所有时间统一使用北京时间（`Asia/Shanghai`）
+- **[zhinianboke/xianyu-auto-reply](https://github.com/zhinianboke/xianyu-auto-reply)** —— 本项目上游，服务端骨架与业务实现来自这里
+- **[XianYuApis](https://github.com/cv-cat/XianYuApis)** —— 闲鱼接口技术参考
+- **[XianyuAutoAgent](https://github.com/shaxiu/XianyuAutoAgent)** —— 自动化处理实现思路
+- **[myfish](https://github.com/Kaguya233qwq/myfish)** —— 扫码登录实现思路
 
-### 统一响应格式
+---
 
-后端采用统一响应包装，业务异常也返回 HTTP 200：
+<div align="center">
 
-```json
-{
-  "success": true,
-  "code": 200,
-  "message": "操作成功",
-  "data": {}
-}
-```
+### 联系与支持
 
-## 构建脚本速查
+<img src="docs/img/wx.jpeg" width="180" alt="微信二维码" />
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+<img src="docs/img/zhanshang.png" width="268" alt="赞赏码" />
 
-| 脚本 | 平台 | 作用 |
-|------|------|------|
-| `deploy.sh` | Linux | 生成远程镜像版 compose 并拉取镜像启动（首次部署） |
-| `deploy_remote.sh` | Linux | 使用远程 MySQL/Redis 部署，生成 `docker-compose.remote.yml` 与 `.env.remote` 并启动应用服务 |
-| `update.sh` | Linux | 拉取最新远程镜像并重建应用容器（后续更新） |
-| `build.sh` | Linux | 从源码全量构建所有 Docker 镜像并启动 |
-| `build_frontend.sh` | Linux | 单独重建并重启 Frontend 服务 |
-| `build_backend_web.sh` | Linux | 单独重建并重启 Backend-Web 服务 |
-| `build_websocket.sh` | Linux | 单独重建并重启 WebSocket 服务 |
-| `build_scheduler.sh` | Linux | 单独重建并重启 Scheduler 服务 |
-| `EXE打包构建.bat` | Windows | 使用 Nuitka 打包桌面启动器 EXE |
-| `离线依赖打包.bat` | Windows | 打包所有 Python 依赖供离线安装 |
-| `scripts/Pipeline脚本-xianyu-auto-reply.groovy` | Jenkins | CI/CD 流水线，构建多架构镜像并推送到阿里云 ACR |
+<sub>微信：扫码加好友（备注「懒人铺货」）&nbsp;&nbsp;|&nbsp;&nbsp;赞赏：觉得省了时间，请作者喝杯咖啡</sub>
 
-## 安全说明
+<sub>English README: [README.en.md](README.en.md)</sub>
 
-- **JWT 认证**：主系统与返佣系统都使用 JWT 做登录态控制
-- **密码存储**：密码使用哈希方式保存
-- **SQL 注入防护**：数据库访问使用参数化查询
-- **XSS 防护**：前端输入与展示做好校验与转义
-- **CORS 控制**：生产环境应限制到明确域名
-- **传输加密**：敏感业务统一使用 HTTPS/WSS，禁止生产环境使用 HTTP 明文传输或明文回退
-- **敏感信息保护**：Cookie、密码、API Key、卡密、机器码和支付信息不得进入普通日志或 URL 参数
-
-### 生产环境建议
-
-1. 立即修改默认管理员密码
-2. JWT 密钥由数据库统一托管，首次启动自动生成强随机密钥（无需手动设置）
-3. 设置正确的 `BACKEND_WEB_PUBLIC_URL` 与反向代理地址
-4. 为外网入口配置 HTTPS
-5. 定期备份 MySQL 与静态资源目录
-6. 确保 Playwright 浏览器已正确安装
-
-## 常见问题
-
-### 根目录 Docker Compose 没有启动返佣系统？
-
-当前 `docker-compose.yml` 只覆盖主系统。返佣系统需要单独启动。
-
-### 登录或发布时报浏览器缺失？
-
-Backend-Web 和 WebSocket 需要在对应 Python 环境依次执行：
-`python -m playwright install chromium`、`python -m patchright install chromium`。
-Docker 环境依赖各服务 Dockerfile 内已安装的浏览器。
-
-### Docker 部署端口冲突？
-
-修改根目录 `.env` 中的端口配置后重新部署。
-
-### 执行脚本报 `/bin/bash^M: 坏的解释器`？
-
-脚本文件包含 Windows 换行符（CRLF），Linux 无法识别。解决方法：
-
-```bash
-# 方法一：用 sed 去除 \r 后执行
-sed -i 's/\r$//' deploy.sh
-bash deploy.sh
-
-# 方法二：通过管道执行（推荐远程脚本使用）
-curl -fsSL https://xy-update.zhinianboke.com/deploy.sh | sed 's/\r$//' | bash
-```
-
-## 许可证
-
-本项目采用 [GNU Affero General Public License v3.0 (AGPL-3.0)](LICENSE) 开源协议。
-
-**⚠️ 禁止商业用途：本项目仅供学习研究使用，严禁任何形式的商业用途。**
-
-## 免责声明
-
-本项目仅供技术学习和研究使用，使用者需自行承担使用风险。请遵守相关平台的使用条款和法律法规。
-
-- 本项目不对使用本系统造成的任何后果负责
-- 请勿用于违反闲鱼平台规则的行为
-- 请勿用于商业用途
-- 使用本系统可能存在账号风险，请谨慎使用
-
-## 🧸 特别鸣谢
-
-本项目参考了以下开源项目：
-
-- **[XianYuApis](https://github.com/cv-cat/XianYuApis)** - 提供了闲鱼API接口的技术参考
-- **[XianyuAutoAgent](https://github.com/shaxiu/XianyuAutoAgent)** - 提供了自动化处理的实现思路
-- **[myfish](https://github.com/Kaguya233qwq/myfish)** - 提供了扫码登录的实现思路
-
-
-感谢这些优秀的开源项目为本项目的开发提供了宝贵的参考和启发！
-
-
-## Star History
-
-[![Star History Chart](https://api.star-history.com/svg?repos=zhinianboke/xianyu-auto-reply&type=Date)](https://www.star-history.com/#zhinianboke/xianyu-auto-reply&Date)
+</div>
